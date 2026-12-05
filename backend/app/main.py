@@ -1,0 +1,63 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+
+from .api import admin, auth, cases
+from .config import Settings, load_settings
+from .db import Base, make_engine
+from .security import Database
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or load_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        engine = make_engine(settings)
+        app.state.engine = engine
+        try:
+            Base.metadata.create_all(engine)
+            yield
+        finally:
+            engine.dispose()
+
+    app = FastAPI(
+        title="LegalCase-AI",
+        version="0.1.0",
+        docs_url="/api/docs" if settings.environment != "production" else None,
+        redoc_url=None,
+        openapi_url="/api/openapi.json" if settings.environment != "production" else None,
+        lifespan=lifespan,
+    )
+    app.state.settings = settings
+
+    @app.middleware("http")
+    async def protect_api(request: Request, call_next):
+        if not request.url.path.startswith("/api/"):
+            return await call_next(request)
+        if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("X-LegalCase-Request") != "1":
+            response = JSONResponse({"detail": "Missing application request header."}, 403)
+        else:
+            response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def safe_validation_errors(_request: Request, error: RequestValidationError):
+        return JSONResponse(
+            {"detail": [{"loc": issue["loc"], "msg": issue["msg"]} for issue in error.errors()]},
+            status_code=422,
+        )
+
+    @app.get("/api/health", tags=["System"])
+    def health(db: Database):
+        db.execute(text("SELECT 1"))
+        return {"status": "ok"}
+
+    for router in (auth.router, cases.router, admin.router):
+        app.include_router(router, prefix="/api")
+    return app

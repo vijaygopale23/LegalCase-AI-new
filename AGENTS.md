@@ -1,0 +1,29 @@
+# LegalCase-AI development guide
+
+LegalCase-AI is a five-day academic project for citizens and advocates in India. The research contribution is a centralized evidence-grounded case intelligence engine that combines hybrid RAG, knowledge graphs, hybrid contradiction detection, information gap analysis, and adaptive question ranking. Both portals must work independently. Collaboration is optional and requires a secure case invitation.
+
+## Project requirements
+
+- Public website. Show the LegalCase-AI logo, Home, About Us, How It Works, citizen and advocate login, distinct portal entry points, key features, and a footer with privacy information and a legal disclaimer. Give citizens and advocates separate login and registration pages.
+- Citizen portal. Include Dashboard, AI Legal Assistant, My Cases, Document Decoder, Legal Aid, and Profile & Settings. Give the dashboard a prominent problem intake, case creation, recent cases, and next actions. Keep the case overview, adaptive legal interview, evidence checklist, action roadmap, documents, complaint generator, advocate invitations, and messaging inside individual case workspaces.
+- Advocate portal. Include Dashboard, My Cases, Shared Cases, Legal Research, Drafting Studio, and Profile & Settings. Give the dashboard case creation, recent cases, pending invitations, recent drafts, and next actions. Keep the overview with a structured summary, documents and multi-document analysis, evidence-linked mind map, timeline, contradictions, evidence gaps, argument-evidence matrix, and private notes inside case workspaces. Provide contextual actions for drafting, requesting evidence, and messaging citizens.
+- UI. Use a consistent light theme, restrained colours and typography, accessible controls, subtle borders, and generous whitespace. Minimise decoration, animation, cards, repeated headings, and duplicate navigation.
+- Phase 1. Implement the foundation, public and portal layouts, accounts and role protection, manual advocate verification, case creation/listing/viewing/editing/deletion, persistent SQLite, clearly labelled placeholders, fictional seeds, and Windows scripts. Defer advanced AI, RAG, collaboration workflows, and graph algorithms.
+
+## Architecture
+
+- `frontend/src/` holds React and TypeScript routes, session and request state, portal components, case workspaces, and styles. Vite serves the frontend, Tailwind and CSS provide the styling, React Router handles navigation, and Lucide provides icons.
+- `backend/app/api/` contains FastAPI routes for accounts, cases, and verification. Shared session logic lives in `security.py`, with input and output schemas in `schemas.py`. Load configuration from the root `.env` and use `db.py` for SQLAlchemy engine setup and request sessions.
+- `backend/app/models/` defines users, advocate profiles, case records, case memberships, documents, claims, interview answers, graph nodes and edges, contradictions, evidence gaps, invitations, messages, evidence requests, drafts, audit logs, and authenticated sessions. SQLite enforces foreign keys. Schema initialization uses SQLAlchemy metadata. Introduce migrations before changing the persistent schema.
+- Passwords use Argon2id. Signed JWTs use database-backed session IDs in HttpOnly cookies. Role checks and case permissions are server-side. Registration can only create citizen and advocate roles. Provision administrator accounts from a local CLI. Only a separate administrator can approve a pending advocate. The administrator has no case access.
+- Case owners have write access. A verified advocate with an explicit membership can read the case. An invitation must be verified and accepted before creating a membership in the collaboration phase. Store the database and future uploads outside served frontend paths.
+- Future integration. Use PyMuPDF for extraction, Tesseract for OCR, BM25 and FAISS for hybrid retrieval, Gemini for grounded generation, NetworkX for graph computation, React Flow for evidence-linked visualisations, and ReportLab and python-docx for exports. Add them when their phase uses them.
+
+## Development rules
+
+- Use the exact project name LegalCase-AI in user-facing content. Keep modules readable and reuse existing application logic.
+- Keep production credentials, secrets, private uploads, and databases out of version control. Use local filesystem storage and SQLite for the academic project. Avoid unnecessary dependencies and cloud services.
+- Enforce access on every protected API endpoint. Keep privileged roles and verification state outside public request schemas. Audit material account, verification, and case actions. Use synthetic data in development and tests.
+- Preserve the source, document location, and review status of future evidence-derived findings. Keep allegations distinct from verified information. Use actual legal sources and citations. Express uncertainty and missing evidence explicitly.
+- Label functionality that is still planned. Avoid simulated AI answers, invented citations, fabricated facts, and fake collaboration results.
+- Run backend tests, frontend type checks, linting, and the production build before reporting changes as verified. Exercise changed workflows in the app when possible. See [README.md](README.md) and [TASKS.md](TASKS.md).
