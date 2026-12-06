@@ -56,11 +56,11 @@ export function PublicHome() {
       <section className="site-width public-section about-grid" id="about">
         <h2>About Us</h2>
         <div><p>LegalCase-AI is an academic project for citizens and advocates in India. Our research explores how future case analysis can link each finding to its supporting evidence and distinguish allegations from verified information.</p>
-          <p>The current release offers account management, advocate verification, and private case workspaces. AI tools and secure collaboration are planned for later phases.</p></div>
+          <p>The current release includes private document intake, a guided interview, and source-linked legal information for Maharashtra rental deposit disputes. Advocate analysis and secure collaboration are planned for later phases.</p></div>
       </section>
     </main>
     <footer className="public-footer" id="privacy">
-      <div className="site-width footer-inner"><Brand /><div><p><strong>Privacy.</strong> Case records are stored locally and access is restricted by account permissions. Use fictional information in this academic prototype.</p><p><strong>Legal disclaimer.</strong> The platform is for educational use. For advice on a legal matter, consult a qualified advocate.</p></div></div>
+      <div className="site-width footer-inner"><Brand /><div><p><strong>Privacy.</strong> Case records are stored locally. You can choose to send fictional interview text or bundled demo excerpts to Gemini. Use fictional information in this academic prototype.</p><p><strong>Legal disclaimer.</strong> The platform is for educational use. For advice on a legal matter, consult a qualified advocate.</p></div></div>
     </footer>
   </>
 }

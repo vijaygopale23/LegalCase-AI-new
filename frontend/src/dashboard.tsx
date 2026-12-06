@@ -1,4 +1,5 @@
 import { ArrowRight, ClipboardList, FileText, FolderOpen, Plus, Users } from 'lucide-react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from './api'
@@ -13,6 +14,7 @@ export function Dashboard({ role }: { role: PortalRole }) {
   const { account } = useSession()
   const { data, error, retry } = useResource(api.cases)
   const navigate = useNavigate()
+  const [description, setDescription] = useState('')
   const citizen = role === 'citizen'
   const base = '/' + role
   const cases = data?.filter((item) => item.can_edit)
@@ -34,8 +36,11 @@ export function Dashboard({ role }: { role: PortalRole }) {
       <h2>Describe your legal problem</h2><p>Write a brief description to use in your case record.</p>
       <form onSubmit={newFromDescription}>
         <label className="sr-only" htmlFor="problem">Describe your legal problem</label>
-        <textarea id="problem" name="description" rows={3} maxLength={10000} placeholder="What happened? Add the details you want to record." />
-        <button type="submit" className="button button-primary">Start new case <ArrowRight size={17} aria-hidden="true" /></button>
+        <textarea id="problem" name="description" value={description} onChange={(event) => setDescription(event.target.value)} rows={3} maxLength={10000} placeholder="What happened? Add the details you want to record." />
+        <div className="phase-actions">
+          <button type="submit" className="button button-primary">Start new case <ArrowRight size={17} aria-hidden="true" /></button>
+          <button type="button" className="button button-outline" onClick={() => navigate('/citizen/assistant', { state: { description } })}>Start guided interview</button>
+        </div>
       </form>
     </section>}
     <div className="dashboard-grid">

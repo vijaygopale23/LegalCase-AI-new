@@ -1,6 +1,7 @@
 import { ArrowLeft, ChevronRight, Construction, Scale } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import type { CaseStatus } from './api'
 
@@ -44,4 +45,30 @@ export function formatDate(value: string) {
 
 export function NotFound() {
   return <main className="route-state"><h1>Page unavailable</h1><p>Check the address or return to the homepage.</p><Link className="button button-outline" to="/"><ArrowLeft size={16} />Home</Link></main>
+}
+
+export function ResourceState({ error, retry, label }: { error: string; retry: () => void; label: string }) {
+  return error ? <Feedback error><span>{error}</span><button className="button button-outline button-small" onClick={retry}>Retry</button></Feedback> : <p className="loading-state" role="status">Loading {label}…</p>
+}
+
+export function ActionDialog({ open, title, confirmLabel, busy, error, danger, onClose, onConfirm, children }: {
+  open: boolean; title: string; confirmLabel: string; busy: boolean; error: string; danger?: boolean;
+  onClose: () => void; onConfirm: () => void; children: ReactNode
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const element = dialog.current
+    if (!element) return
+    if (open && !element.open) element.showModal()
+    if (!open && element.open) element.close()
+  }, [open])
+
+  return <dialog ref={dialog} className="action-dialog" aria-label={title} onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }}>
+    <h2>{title}</h2><p>{children}</p>
+    {error && <Feedback error>{error}</Feedback>}
+    <div className="form-actions">
+      <button className="button button-outline" type="button" disabled={busy} onClick={onClose}>Cancel</button>
+      <button className={'button ' + (danger ? 'button-danger' : 'button-primary')} type="button" disabled={busy} onClick={onConfirm}>{busy ? 'Please wait…' : confirmLabel}</button>
+    </div>
+  </dialog>
 }

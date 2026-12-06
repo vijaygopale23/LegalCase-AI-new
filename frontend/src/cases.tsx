@@ -1,20 +1,22 @@
 import { ArrowLeft, ArrowRight, ChevronRight, FileText, FolderOpen, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import type { FormEvent } from 'react'
 import { Link, NavLink, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, readableError } from './api'
 import type { CaseFields, CaseRecord, CaseStatus, PortalRole } from './api'
+import { IntelligenceWorkspace } from './phase2/assistant'
+import { DocumentWorkspace } from './phase2/documents'
 import { useResource } from './resources'
-import { Breadcrumb, CaseStatusBadge, ComingSoon, EmptyState, Feedback, PageHeading, formatDate, statusLabels } from './ui'
+import { ActionDialog, Breadcrumb, CaseStatusBadge, ComingSoon, EmptyState, Feedback, PageHeading, ResourceState, formatDate, statusLabels } from './ui'
 
 const categories = ['Consumer', 'Housing & property', 'Employment', 'Family', 'Civil', 'Criminal', 'Other']
 
 const citizenSections = [
   ['overview', 'Overview', ''],
-  ['interview', 'Legal interview', 'Adaptive questions to help capture relevant details are planned for a later phase.'],
-  ['evidence', 'Evidence checklist', 'Case-specific evidence checklists will be available in a later phase.'],
-  ['roadmap', 'Action roadmap', 'Case-specific next steps will be available in a later phase.'],
-  ['documents', 'Documents', 'Private document upload and document processing are planned for a later phase.'],
+  ['interview', 'Legal interview', ''],
+  ['evidence', 'Evidence checklist', ''],
+  ['roadmap', 'Action roadmap', ''],
+  ['documents', 'Documents', ''],
   ['complaints', 'Complaint generator', 'Evidence-linked complaint drafting and document export are planned for a later phase.'],
   ['share', 'Share with Advocate', 'Case invitations and access management are planned for a later phase.'],
   ['messages', 'Messages', 'Case messaging is planned for a later phase.'],
@@ -22,7 +24,7 @@ const citizenSections = [
 
 const advocateSections = [
   ['overview', 'Overview', ''],
-  ['documents', 'Documents', 'Private document upload and multi-document analysis are planned for a later phase.'],
+  ['documents', 'Documents', ''],
   ['mind-map', 'Mind Map', 'Interactive maps will link people, events and claims to supporting material in a later phase.'],
   ['timeline', 'Timeline', 'Evidence-linked timelines are planned for a later phase.'],
   ['contradictions', 'Contradictions & Evidence Gaps', 'Source-linked contradiction and missing evidence review are planned for a later phase.'],
@@ -40,10 +42,6 @@ export function CaseRows({ items, base }: { items: CaseRecord[]; base: string })
       <ChevronRight className="case-chevron" size={17} aria-hidden="true" />
     </Link>
   </li>)}</ul>
-}
-
-export function ResourceState({ error, retry, label }: { error: string; retry: () => void; label: string }) {
-  return error ? <Feedback error><span>{error}</span><button className="button button-outline button-small" onClick={retry}>Retry</button></Feedback> : <p className="loading-state" role="status">Loading {label}…</p>
 }
 
 export function CasesIndex({ role, shared = false }: { role: PortalRole; shared?: boolean }) {
@@ -119,28 +117,6 @@ export function NewCase({ role }: { role: PortalRole }) {
   return <><Breadcrumb to={base + '/cases'} label="My Cases" current="New case" /><PageHeading title="Create a new case" description="Start with a few details about the matter. You can edit them later." /><CaseForm base={base} description={description} /></>
 }
 
-export function ActionDialog({ open, title, confirmLabel, busy, error, danger, onClose, onConfirm, children }: {
-  open: boolean; title: string; confirmLabel: string; busy: boolean; error: string; danger?: boolean;
-  onClose: () => void; onConfirm: () => void; children: ReactNode
-}) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const element = dialog.current
-    if (!element) return
-    if (open && !element.open) element.showModal()
-    if (!open && element.open) element.close()
-  }, [open])
-
-  return <dialog ref={dialog} className="action-dialog" aria-label={title} onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }}>
-    <h2>{title}</h2><p>{children}</p>
-    {error && <Feedback error>{error}</Feedback>}
-    <div className="form-actions">
-      <button className="button button-outline" type="button" disabled={busy} onClick={onClose}>Cancel</button>
-      <button className={'button ' + (danger ? 'button-danger' : 'button-primary')} type="button" disabled={busy} onClick={onConfirm}>{busy ? 'Please wait…' : confirmLabel}</button>
-    </div>
-  </dialog>
-}
-
 function CaseWorkspace({ role, id, edit }: { role: PortalRole; id: string; edit: boolean }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -155,6 +131,17 @@ function CaseWorkspace({ role, id, edit }: { role: PortalRole; id: string; edit:
   const casePath = base + '/cases/' + id
   const listLabel = data && !data.can_edit ? 'Shared Cases' : 'My Cases'
   const saved = (location.state as { saved?: string } | null)?.saved
+  const tabBar = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const bar = tabBar.current
+    const tab = bar?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!bar || !tab) return
+    const viewport = bar.getBoundingClientRect()
+    const active = tab.getBoundingClientRect()
+    if (active.left < viewport.left) bar.scrollLeft += active.left - viewport.left - 5
+    else if (active.right > viewport.right) bar.scrollLeft += active.right - viewport.right + 5
+  }, [section, data])
 
   async function remove() {
     setBusy(true)
@@ -189,7 +176,7 @@ function CaseWorkspace({ role, id, edit }: { role: PortalRole; id: string; edit:
       <div className="heading-actions"><CaseStatusBadge status={data.status} />{data.can_edit && <Link className="button button-outline" to={casePath + '/edit'}><Pencil size={16} aria-hidden="true" /> Edit case</Link>}</div>
     </PageHeading>
     {saved && <Feedback>{saved}</Feedback>}
-    <nav className="case-tabs" aria-label="Case workspace">
+    <nav ref={tabBar} className="case-tabs" aria-label="Case workspace">
       {sections.map(([slug, label]) => <NavLink key={slug} end to={slug === 'overview' ? casePath : casePath + '/' + slug}>{label}</NavLink>)}
     </nav>
     {section === 'overview' ? <div className="case-overview">
@@ -203,7 +190,10 @@ function CaseWorkspace({ role, id, edit }: { role: PortalRole; id: string; edit:
         <div><dt>Last updated</dt><dd>{formatDate(data.updated_at)}</dd></div>
         {!data.can_edit && <div><dt>Access</dt><dd>View only</dd></div>}
       </dl></section>
-    </div> : <ComingSoon title={(action ?? selected)![1]} description={(action ?? selected)![2]} />}
+    </div> : section === 'documents' ? <DocumentWorkspace caseId={id} role={role} canEdit={data.can_edit} />
+      : role === 'citizen' && (section === 'interview' || section === 'evidence' || section === 'roadmap')
+        ? <IntelligenceWorkspace key={section} caseId={id} section={section} />
+        : <ComingSoon title={(action ?? selected)![1]} description={(action ?? selected)![2]} />}
     {role === 'advocate' && <div className="context-actions" aria-label="Case actions"><span>Case actions</span>{contextual.map(([slug, label]) => <NavLink end key={slug} to={casePath + '/' + slug} className="button button-outline button-small">{label}</NavLink>)}</div>}
     {section === 'overview' && data.can_edit && <div className="delete-area"><button type="button" className="button button-outline button-danger-text" onClick={() => { setDeleteError(''); setDeleting(true) }}><Trash2 size={16} aria-hidden="true" />Delete case</button></div>}
     <ActionDialog open={deleting} title="Delete this case?" confirmLabel="Delete case" busy={busy} error={deleteError} danger onClose={() => setDeleting(false)} onConfirm={remove}>This will permanently remove “{data.title}” from your workspace.</ActionDialog>
@@ -215,3 +205,5 @@ export function CaseRoute({ role, edit = false }: { role: PortalRole; edit?: boo
   if (!caseId) return <Navigate to={'/' + role + '/cases'} replace />
   return <CaseWorkspace key={caseId + String(edit)} role={role} id={caseId} edit={edit} />
 }
+
+export { ActionDialog, ResourceState } from './ui'

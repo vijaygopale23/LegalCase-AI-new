@@ -1,9 +1,10 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import delete, exists, or_, select, update
 
+from ..documents.storage import drain_deletions, queue_case_files
 from ..models import Case, CaseMembership, Role, User, VerificationStatus
 from ..schemas import CaseCreate, CaseRead, CaseUpdate
 from ..security import Database, audit, case_user
@@ -82,10 +83,12 @@ def edit_case(case_id: UUID, payload: CaseUpdate, user: CaseUser, db: Database) 
 
 
 @router.delete("/{case_id}", status_code=204)
-def delete_case(case_id: UUID, user: CaseUser, db: Database) -> None:
+def delete_case(case_id: UUID, user: CaseUser, db: Database, request: Request) -> None:
     case = find_case(case_id, user, db, write=True)
+    queue_case_files(db, case.id)
     result = db.execute(delete(Case).where(Case.id == case.id, Case.owner_id == user.id))
     if not result.rowcount:
         raise HTTPException(404, "Case not found.")
     audit(db, user.id, "case.deleted", "case", case.id)
     db.commit()
+    drain_deletions(db, request.app.state.settings)

@@ -68,13 +68,14 @@ function errorMessage(detail: ErrorResponse['detail'], status: number) {
   return field.charAt(0).toUpperCase() + field.slice(1) + ' — ' + issue.msg
 }
 
-async function request<T>(path: string, method = 'GET', body?: object, signal?: AbortSignal): Promise<T> {
+export async function request<T>(path: string, method = 'GET', body?: object, signal?: AbortSignal): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (method !== 'GET') headers.set('X-LegalCase-Request', '1')
-  if (body) headers.set('Content-Type', 'application/json')
+  const isFile = body instanceof Blob
+  if (body) headers.set('Content-Type', isFile ? body.type || 'application/octet-stream' : 'application/json')
   const response = await fetch('/api' + path, {
     method, headers, credentials: 'same-origin', signal,
-    body: body ? JSON.stringify(body) : undefined,
+    body: isFile ? body : body ? JSON.stringify(body) : undefined,
   })
   if (!response.ok) {
     const payload: ErrorResponse = await response.json().catch(() => ({}))
