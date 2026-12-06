@@ -11,16 +11,14 @@ import { LegalAid } from './phase2/legal-aid'
 import { PortalLayout, Profile } from './portal'
 import { PublicHome } from './public'
 import { Protected, SessionProvider } from './session'
-import { ComingSoon, NotFound } from './ui'
+import { NotFound } from './ui'
+import { DraftStudio } from './workbench/drafting'
+import { LegalResearch } from './workbench/research'
 import './styles.css'
+import './workbench/styles.css'
 import './phase2/styles.css'
 
 const portals = ['citizen', 'advocate'] as const
-
-const plannedAdvocate = [
-  ['research', 'Legal Research', 'Searchable legal sources and citation-linked research are planned for a later phase.'],
-  ['drafting', 'Drafting Studio', 'Drafting, revision, and document export are planned for a later phase.'],
-]
 
 function AppRoutes() {
   const { pathname, hash } = useLocation()
@@ -49,7 +47,10 @@ function AppRoutes() {
             <Route path="assistant" element={<AssistantPage />} />
             <Route path="decoder" element={<DocumentDecoder />} />
             <Route path="legal-aid" element={<LegalAid />} />
-          </> : plannedAdvocate.map(([path, title, description]) => <Route key={path} path={path} element={<ComingSoon standalone title={title} description={description} />} />)}
+          </> : <>
+            <Route path="research" element={<LegalResearch />} />
+            <Route path="drafting" element={<DraftStudio role="advocate" />} />
+          </>}
         </Route>
       </Route>
     </Route>)}

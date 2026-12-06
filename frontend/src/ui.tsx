@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, Construction, Scale } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Scale } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useEffect, useRef } from 'react'
@@ -23,14 +23,6 @@ export function Feedback({ error, children }: { error?: boolean; children: React
 
 export function EmptyState({ icon: Icon, title, description, children }: { icon: LucideIcon; title: string; description: string; children?: ReactNode }) {
   return <div className="empty-state"><span className="icon-tile"><Icon size={21} aria-hidden="true" /></span><h3>{title}</h3><p>{description}</p>{children}</div>
-}
-
-export function ComingSoon({ title, description, standalone = false }: { title: string; description: string; standalone?: boolean }) {
-  return <>{standalone && <PageHeading title={title} />}<div className="panel">
-    <EmptyState icon={Construction} title={standalone ? 'Planned feature' : title} description={description}>
-      <span className="status-badge status-muted">Unavailable in Phase 1</span>
-    </EmptyState>
-  </div></>
 }
 
 export const statusLabels: Record<CaseStatus, string> = { open: 'Open', in_progress: 'In progress', closed: 'Closed' }

@@ -25,6 +25,17 @@ class Settings(BaseModel):
     gemini_model: str = "gemini-3.5-flash-lite"
     gemini_timeout_seconds: int = Field(default=25, ge=5, le=90)
 
+    draft_font_path: str = ""
+    question_weights: tuple[float, float, float, float] = (0.35, 0.30, 0.15, 0.20)
+
+    @field_validator("question_weights", mode="before")
+    @classmethod
+    def validate_question_weights(cls, raw):
+        weights = tuple(map(float, raw.split(","))) if isinstance(raw, str) else raw
+        if len(weights) != 4 or not all(0 <= item <= 1 for item in weights) or abs(sum(weights) - 1) > 0.00001:
+            raise ValueError("QUESTION_WEIGHTS requires four weights between 0 and 1 that total 1")
+        return weights
+
     @field_validator("jwt_secret")
     @classmethod
     def validate_secret(cls, value: SecretStr) -> SecretStr:
@@ -65,6 +76,8 @@ def load_settings() -> Settings:
         "EMBEDDING_MODEL_PATH": "embedding_model_path",
         "GEMINI_API_KEY": "gemini_api_key",
         "GEMINI_MODEL": "gemini_model",
+        "QUESTION_WEIGHTS": "question_weights",
+        "DRAFT_FONT_PATH": "draft_font_path",
         "GEMINI_TIMEOUT_SECONDS": "gemini_timeout_seconds",
     }
     return Settings.model_validate({

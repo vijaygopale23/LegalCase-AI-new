@@ -52,4 +52,5 @@ def make_engine(settings: Settings) -> Engine:
 
 def get_db(request: Request) -> Iterator[Session]:
     with Session(request.app.state.engine, expire_on_commit=False) as database:
+        database.info["question_weights"] = request.app.state.settings.question_weights
         yield database

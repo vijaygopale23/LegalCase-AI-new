@@ -7,29 +7,33 @@ import type { CaseFields, CaseRecord, CaseStatus, PortalRole } from './api'
 import { IntelligenceWorkspace } from './phase2/assistant'
 import { DocumentWorkspace } from './phase2/documents'
 import { useResource } from './resources'
-import { ActionDialog, Breadcrumb, CaseStatusBadge, ComingSoon, EmptyState, Feedback, PageHeading, ResourceState, formatDate, statusLabels } from './ui'
+import { AdvocateAnalysis } from './workbench/analysis'
+import { DraftStudio } from './workbench/drafting'
+import { CollaborationPanel, InvitationInbox, PrivateNotes, SharePanel } from './workbench/sharing'
+import { ActionDialog, Breadcrumb, CaseStatusBadge, EmptyState, Feedback, PageHeading, ResourceState, formatDate, statusLabels } from './ui'
 
 const categories = ['Consumer', 'Housing & property', 'Employment', 'Family', 'Civil', 'Criminal', 'Other']
 
 const citizenSections = [
-  ['overview', 'Overview', ''],
-  ['interview', 'Legal interview', ''],
-  ['evidence', 'Evidence checklist', ''],
-  ['roadmap', 'Action roadmap', ''],
-  ['documents', 'Documents', ''],
-  ['complaints', 'Complaint generator', 'Evidence-linked complaint drafting and document export are planned for a later phase.'],
-  ['share', 'Share with Advocate', 'Case invitations and access management are planned for a later phase.'],
-  ['messages', 'Messages', 'Case messaging is planned for a later phase.'],
+  ['overview', 'Overview'],
+  ['interview', 'Legal interview'],
+  ['evidence', 'Evidence checklist'],
+  ['roadmap', 'Action roadmap'],
+  ['documents', 'Documents'],
+  ['complaints', 'Complaint generator'],
+  ['share', 'Share with Advocate'],
+  ['messages', 'Messages'],
+  ['request-evidence', 'Evidence requests'],
 ]
 
 const advocateSections = [
-  ['overview', 'Overview', ''],
-  ['documents', 'Documents', ''],
-  ['mind-map', 'Mind Map', 'Interactive maps will link people, events and claims to supporting material in a later phase.'],
-  ['timeline', 'Timeline', 'Evidence-linked timelines are planned for a later phase.'],
-  ['contradictions', 'Contradictions & Evidence Gaps', 'Source-linked contradiction and missing evidence review are planned for a later phase.'],
-  ['matrix', 'Argument-Evidence Matrix', 'Mapping arguments to supporting and conflicting evidence is planned for a later phase.'],
-  ['notes', 'Private Notes', 'Private advocate notes are planned for a later phase.'],
+  ['overview', 'Overview'],
+  ['documents', 'Documents'],
+  ['mind-map', 'Mind Map'],
+  ['timeline', 'Timeline'],
+  ['contradictions', 'Contradictions & Evidence Gaps'],
+  ['matrix', 'Argument-Evidence Matrix'],
+  ['notes', 'Private Notes'],
 ]
 
 export function CaseRows({ items, base }: { items: CaseRecord[]; base: string }) {
@@ -59,7 +63,7 @@ export function CasesIndex({ role, shared = false }: { role: PortalRole; shared?
       {!shared && <Link className="button button-primary" to={base + '/cases/new'}><Plus size={18} aria-hidden="true" /> New case</Link>}
     </PageHeading>
     {deleted && <Feedback>Case deleted.</Feedback>}
-    {shared && <div className="space-y-4"><ComingSoon title="Case invitations" description="Sending and accepting case invitations will be available in a later phase." /></div>}
+    {shared && <InvitationInbox onChange={retry} />}
     {!data ? <ResourceState error={error} retry={retry} label="cases" /> : <section className="panel list-panel mt-4">
       <div className="list-heading"><h2>{shared ? 'Cases you can view' : 'Case records'}</h2>{visible.length > 0 && <label className="search-label"><span className="sr-only">Search cases</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search cases" /></label>}</div>
       {filtered.length ? <CaseRows items={filtered} base={base} /> : <EmptyState icon={FolderOpen} title={query ? 'No matching cases' : shared ? 'No shared cases' : 'No cases yet'} description={query ? 'Try another title or category.' : shared ? 'Cases you have access to will appear here.' : 'Create a case to start keeping track of a matter.'} />}
@@ -164,9 +168,9 @@ function CaseWorkspace({ role, id, edit }: { role: PortalRole; id: string; edit:
   const sections = role === 'citizen' ? citizenSections : advocateSections
   const selected = sections.find(([slug]) => slug === section)
   const contextual = [
-    ['draft', 'Draft a document', 'Drafting from case records and exporting documents are planned for a later phase.'],
-    ['request-evidence', 'Request evidence', 'Sending evidence requests is planned for a later phase.'],
-    ['messages', 'Message citizen', 'Case messaging is planned for a later phase.'],
+    ['draft', 'Draft a document'],
+    ['request-evidence', 'Request evidence'],
+    ['messages', 'Message citizen'],
   ]
   const action = role === 'advocate' ? contextual.find(([slug]) => slug === section) : undefined
   if (!selected && !action) return <Navigate to={casePath} replace />
@@ -179,10 +183,9 @@ function CaseWorkspace({ role, id, edit }: { role: PortalRole; id: string; edit:
     <nav ref={tabBar} className="case-tabs" aria-label="Case workspace">
       {sections.map(([slug, label]) => <NavLink key={slug} end to={slug === 'overview' ? casePath : casePath + '/' + slug}>{label}</NavLink>)}
     </nav>
-    {section === 'overview' ? <div className="case-overview">
+    {section === 'overview' && <><div className="case-overview">
       <section className="panel detail-panel"><h2>Case description</h2>
         <p className="description-text">{data.description || 'The case description is empty.'}</p>
-        {role === 'advocate' && <div className="summary-placeholder"><h3>Structured summary</h3><p>Evidence-linked summaries will be available in a later phase.</p></div>}
       </section>
       <section className="panel detail-panel"><h2>Case details</h2><dl className="detail-list">
         <div><dt>Category</dt><dd>{data.category}</dd></div>
@@ -190,10 +193,17 @@ function CaseWorkspace({ role, id, edit }: { role: PortalRole; id: string; edit:
         <div><dt>Last updated</dt><dd>{formatDate(data.updated_at)}</dd></div>
         {!data.can_edit && <div><dt>Access</dt><dd>View only</dd></div>}
       </dl></section>
-    </div> : section === 'documents' ? <DocumentWorkspace caseId={id} role={role} canEdit={data.can_edit} />
-      : role === 'citizen' && (section === 'interview' || section === 'evidence' || section === 'roadmap')
-        ? <IntelligenceWorkspace key={section} caseId={id} section={section} />
-        : <ComingSoon title={(action ?? selected)![1]} description={(action ?? selected)![2]} />}
+    </div>{role === 'advocate' && <div className="workspace-editor"><AdvocateAnalysis caseId={id} section="overview" /></div>}</>}
+    {section === 'documents' && <DocumentWorkspace caseId={id} role={role} canEdit={data.can_edit} />}
+    {role === 'citizen' && (section === 'interview' || section === 'evidence' || section === 'roadmap') &&
+      <IntelligenceWorkspace key={section} caseId={id} section={section} />}
+    {role === 'advocate' && (section === 'mind-map' || section === 'timeline' || section === 'contradictions' || section === 'matrix') &&
+      <AdvocateAnalysis key={section} caseId={id} section={section} />}
+    {section === 'notes' && role === 'advocate' && <PrivateNotes caseId={id} />}
+    {section === 'share' && role === 'citizen' && <SharePanel caseId={id} />}
+    {(section === 'draft' || section === 'complaints') && <DraftStudio caseId={id} role={role} />}
+    {(section === 'messages' || section === 'request-evidence') &&
+      <CollaborationPanel key={section} caseId={id} role={role} area={section === 'messages' ? 'messages' : 'requests'} />}
     {role === 'advocate' && <div className="context-actions" aria-label="Case actions"><span>Case actions</span>{contextual.map(([slug, label]) => <NavLink end key={slug} to={casePath + '/' + slug} className="button button-outline button-small">{label}</NavLink>)}</div>}
     {section === 'overview' && data.can_edit && <div className="delete-area"><button type="button" className="button button-outline button-danger-text" onClick={() => { setDeleteError(''); setDeleting(true) }}><Trash2 size={16} aria-hidden="true" />Delete case</button></div>}
     <ActionDialog open={deleting} title="Delete this case?" confirmLabel="Delete case" busy={busy} error={deleteError} danger onClose={() => setDeleting(false)} onConfirm={remove}>This will permanently remove “{data.title}” from your workspace.</ActionDialog>

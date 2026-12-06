@@ -1,6 +1,6 @@
 export type PortalRole = 'citizen' | 'advocate'
 export type Role = PortalRole | 'admin'
-export type Verification = 'pending' | 'verified'
+export type Verification = 'pending' | 'verified' | 'rejected'
 
 export interface Account {
   id: string
@@ -8,6 +8,7 @@ export interface Account {
   email: string
   role: Role
   verification_status: Verification | null
+  verification_reason?: string | null
 }
 
 export interface Credentials {
@@ -45,6 +46,7 @@ export interface AdvocateReview {
   bar_council: string
   verification_status: Verification
   verified_at: string | null
+  verification_reason?: string | null
 }
 
 export class ApiError extends Error {
@@ -99,6 +101,7 @@ export const api = {
   updateCase: (id: string, data: CaseFields) => request<CaseRecord>('/cases/' + id, 'PATCH', data),
   deleteCase: (id: string) => request<void>('/cases/' + id, 'DELETE'),
   advocates: (signal?: AbortSignal) => request<AdvocateReview[]>('/admin/advocates', 'GET', undefined, signal),
+  rejectAdvocate: (id: string, reason: string) => request<AdvocateReview>('/admin/advocates/' + id + '/reject', 'POST', { reason }),
   verifyAdvocate: (id: string) => request<AdvocateReview>('/admin/advocates/' + id + '/verify', 'POST'),
 }
 

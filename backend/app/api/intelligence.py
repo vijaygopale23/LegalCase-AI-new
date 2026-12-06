@@ -8,7 +8,7 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from ..intelligence.case_analysis import case_documents, context_for, evidence_inventory, save_context, sources_key, workspace
 from ..intelligence.grounding import PROMPT_VERSION, generate_report, support_report
-from ..intelligence.interview import QUESTION_BY_KEY, classify
+from ..intelligence.interview import classify
 from ..intelligence.provider import GenerationUnavailable, analysis_lock, fingerprint
 from ..intelligence.schemas import AnalysisInput, AnswerInput, CaseWorkspace, EvidenceInput, Report, StartIntake
 from ..models import AssistantTurn, Case, CaseStatus, Claim, EvidenceReview, InterviewAnswer, Role, User
@@ -77,7 +77,7 @@ def save_answer(case_id: UUID, payload: AnswerInput, user: Citizen, db: Database
             return workspace(db, context)
         if not context.questions or context.questions[0].key != payload.question_key:
             raise HTTPException(409, "Refresh the interview to answer its current question.")
-        question = QUESTION_BY_KEY[payload.question_key]
+        question = context.questions[0]
         answer = InterviewAnswer(case_id=case.id, respondent_id=user.id, question=question.text, answer=payload.answer)
         db.add(answer)
         db.flush()

@@ -1,8 +1,8 @@
 from sqlalchemy import Engine
 
-from .db import Base
+from .models.workspace import WorkbenchCache
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def migrate(engine: Engine) -> None:
@@ -13,6 +13,6 @@ def migrate(engine: Engine) -> None:
         if current > SCHEMA_VERSION:
             raise RuntimeError("The database was created by a newer version of LegalCase-AI.")
         if current < SCHEMA_VERSION:
-            # The Phase 1 schema (version 0) is kept verbatim. Phase 2 adds tables only.
-            Base.metadata.create_all(connection)
+            # Existing tables remain intact. New tables hold sharing scopes, reviews, revisions and graphs.
+            WorkbenchCache.metadata.create_all(connection)
             connection.exec_driver_sql(f"PRAGMA user_version = {SCHEMA_VERSION}")

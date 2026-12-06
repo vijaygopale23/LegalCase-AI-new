@@ -15,6 +15,7 @@ from backend.app.intelligence.provider import Gemini, GenerationUnavailable
 from backend.app.intelligence.schemas import GeneratedReport, ProposedCitation, ProposedPoint
 from backend.app.legal.retrieval import SearchResult
 from backend.app.legal.sources import OFFICIAL_SOURCES, Passage
+from backend.app.migrations import SCHEMA_VERSION
 from backend.app.main import create_app
 from backend.app.models import Case, Claim, InterviewAnswer, Role, User
 from backend.app.security import PASSWORDS
@@ -107,7 +108,9 @@ def test_complete_intake_interview_evidence_and_grounding(client):
     workspace = client.get(path).json()
     assert any(step["citations"] for step in workspace["roadmap"])
 
-    payment = {"question_key": "payment", "answer": "I have a receipt for INR 30,000 paid on 1 April 2025."}
+    next_question = workspace["next_question"]["key"]
+    assert next_question != "payment"  # Reviewed payment evidence reduces priority.
+    payment = {"question_key": next_question, "answer": "I returned the keys on 31 March 2026."}
     next_turn = client.post(path + "/answers", json=payment)
     assert next_turn.status_code == 200, next_turn.text
     assert next_turn.json()["report_stale"]
@@ -228,4 +231,4 @@ def test_additive_migration_preserves_existing_database_and_intake_after_restart
         assert view["interview"][0]["answer"] == "I have an agreement."
         assert view["documents"][0]["name"] == "receipt.txt"
         with client.app.state.engine.connect() as connection:
-            assert connection.exec_driver_sql("PRAGMA user_version").scalar_one() == 2
+            assert connection.exec_driver_sql("PRAGMA user_version").scalar_one() == SCHEMA_VERSION

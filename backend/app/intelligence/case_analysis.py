@@ -112,6 +112,7 @@ class Context:
     saved: CaseIntelligence | None
     description: str
     turns: list[Turn]
+    ranked: list | None = None
 
     @property
     def records(self) -> dict[str, str]:
@@ -127,7 +128,7 @@ class Context:
 
     @property
     def questions(self):
-        return missing_questions(self.description, self.turns, self.scope)
+        return self.ranked if self.ranked is not None else missing_questions(self.description, self.turns, self.scope)
 
     def facts(self) -> list[Fact]:
         if self.saved and self.saved.facts_key == self.key:
@@ -135,11 +136,31 @@ class Context:
         return local_facts(self.description, self.turns, self.scope)
 
 
-def context_for(db: Session, case: Case) -> Context:
-    saved = db.get(CaseIntelligence, case.id)
-    intake = saved.intake if saved and saved.intake is not None else case.description
-    return Context(case, saved, intake, stored_turns(db, case.id))
+def context_for(db: Session, case: Case, *, rank_questions: bool = True, include_description: bool = True,
+                include_turns: bool = True) -> Context:
+    saved = db.get(CaseIntelligence, case.id) if include_description else None
+    intake = (saved.intake if saved and saved.intake is not None else case.description) if include_description else ""
+    context = Context(case, saved, intake, stored_turns(db, case.id) if include_turns else [])
+    if not rank_questions:
+        return context
+    from ..access import Access
+    from ..workbench.contradictions import detect
+    from ..workbench.gaps import identify
+    from ..workbench.inputs import load_material
+    from ..workbench.priority import DEFAULT_WEIGHTS
+    from ..workbench.questions import ranked_case_questions
 
+    material = load_material(db, case, Access(True, True, True, None), intake, context.turns)
+    rental = context.scope == "maharashtra_rental"
+    _, claims = material.statements(rental)
+    conflicts = detect(claims)
+    statuses = {item.key: item.status for item in evidence_inventory(
+        db, case.id, context.scope, case_documents(db, case.id), context.turns, intake,
+    ) if item.reviewed}
+    gaps = identify(material.documents, claims, conflicts, rental, statuses)
+    context.ranked = ranked_case_questions(intake, context.turns, context.scope, gaps, conflicts,
+                                            db.info.get("question_weights", DEFAULT_WEIGHTS))
+    return context
 
 def save_context(db: Session, context: Context, extra: list[Fact] | None = None) -> CaseIntelligence:
     if not context.saved:

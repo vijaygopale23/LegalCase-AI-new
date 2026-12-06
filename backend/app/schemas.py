@@ -1,9 +1,9 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, StringConstraints, field_validator
 
-from .models import CaseStatus, Role, VerificationStatus
+from .models import CaseStatus, Role
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
 Password = Annotated[str, StringConstraints(min_length=12, max_length=128)]
@@ -37,7 +37,8 @@ class Account(BaseModel):
     name: str
     email: str
     role: Role
-    verification_status: VerificationStatus | None = None
+    verification_status: Literal["pending", "verified", "rejected"] | None = None
+    verification_reason: str | None = None
 
 
 class CaseCreate(Input):
@@ -80,5 +81,6 @@ class AdvocateReview(BaseModel):
     email: str
     enrolment_number: str
     bar_council: str
-    verification_status: VerificationStatus
+    verification_status: Literal["pending", "verified", "rejected"]
     verified_at: datetime | None
+    verification_reason: str | None = None

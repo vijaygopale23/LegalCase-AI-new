@@ -83,9 +83,6 @@
 .case-tabs a:focus-visible { outline-offset: -2px; }
 .case-overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 270px); gap: 16px; align-items: start; }
 .description-text { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 9px; color: var(--muted); font-size: .93rem; }
-.summary-placeholder { border-top: 1px solid var(--line); margin-top: 21px; padding-top: 13px; }
-.summary-placeholder h3 { font-weight: 650; font-size: .91rem; }
-.summary-placeholder p { color: var(--muted); margin-top: 3px; font-size: .86rem; }
 .detail-list { margin-top: 12px; }
 .detail-list div { display: grid; grid-template-columns: minmax(80px, .8fr) minmax(0, 1fr); gap: 10px; padding: 8px 0; font-size: .87rem; }
 .detail-list div + div { border-top: 1px solid var(--line); }

@@ -33,6 +33,7 @@ try {
     $backend.Refresh()
     if (-not $ready -or $backend.HasExited) { throw "The API failed to start. See $backendError." }
 
+    Write-Host 'SQLite migrations and API health check completed.'
     Write-Host 'LegalCase-AI is starting at http://127.0.0.1:5173. Press Ctrl+C to stop.'
     npm.cmd run dev
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -1,5 +1,5 @@
 import { Download, FileText, Trash2, Upload } from 'lucide-react'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, readableError } from '../api'
@@ -14,12 +14,15 @@ const statusLabel: Record<string, string> = {
   empty: 'No text found', unprocessed: 'Extraction pending',
 }
 
-function DocumentPreview({ caseId, id, role }: { caseId: string; id: string; role: PortalRole }) {
+function DocumentPreview({ caseId, id, role, passageId }: { caseId: string; id: string; role: PortalRole; passageId?: string }) {
   const load = useCallback((signal: AbortSignal) => phase2.document(caseId, id, signal), [caseId, id])
   const { data, error, retry } = useResource(load)
   const [result, setResult] = useState<DecoderResult>()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
+  useEffect(() => {
+    if (data && passageId) document.getElementById('passage-' + passageId)?.scrollIntoView({ block: 'nearest' })
+  }, [data, passageId])
   if (!data) return <ResourceState error={error} retry={retry} label="document text" />
   const references = new Map(data.passages.map((item) => [item.id, item]))
 
@@ -59,9 +62,9 @@ function DocumentPreview({ caseId, id, role }: { caseId: string; id: string; rol
         </li>
       })}</ul>}
     </div>}
-    {data.passages.length > 0 && <details className="phase-details">
+    {data.passages.length > 0 && <details className="phase-details" open={passageId ? true : undefined}>
       <summary>Extracted text and source locations</summary>
-      <ul className="phase-findings">{data.passages.map((item) => <li key={item.id}>
+      <ul className="phase-findings">{data.passages.map((item) => <li id={'passage-' + item.id} key={item.id}>
         <strong className="capitalize">{item.kind} {item.position}{item.method === 'ocr' ? ' · OCR' : ''}</strong>
         <p className="description-text">{item.text}</p>
       </li>)}</ul>
@@ -148,7 +151,7 @@ export function DocumentWorkspace({ caseId, role, canEdit }: { caseId: string; r
           </div>
         </li>)}</ul> : <EmptyState icon={FileText} title="No documents yet" description={canEdit ? 'Upload a file to read its extracted text.' : 'Uploaded files you can view will appear here.'} />}
     </section>
-    {selected && <DocumentPreview key={selected} caseId={caseId} id={selected} role={role} />}
+    {selected && <DocumentPreview key={selected} caseId={caseId} id={selected} role={role} passageId={selected === search.get('document') ? search.get('passage') ?? undefined : undefined} />}
     <ActionDialog open={Boolean(removing)} title="Delete this document?" confirmLabel="Delete document" danger busy={busy} error={dialogError} onClose={() => setRemoving(undefined)} onConfirm={remove}>
       This permanently removes “{removing?.original_name}” from the case.
     </ActionDialog>

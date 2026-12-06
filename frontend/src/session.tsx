@@ -66,7 +66,7 @@ export function Protected({ role }: { role: Role }) {
   const location = useLocation()
   if (loading) return <main className="route-state" role="status">Checking your session…</main>
   if (error) return <main className="route-state" role="alert">{error} <button className="button button-outline" onClick={() => window.location.reload()}>Retry</button></main>
-  if (!account) return <Navigate to={'/' + role + '/login'} state={{ from: location.pathname }} replace />
+  if (!account) return <Navigate to={'/' + role + '/login'} state={{ from: location.pathname + location.search + location.hash }} replace />
   if (account.role !== role) return <Navigate to={'/' + account.role} replace />
   return <Outlet />
 }

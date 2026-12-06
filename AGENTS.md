@@ -26,6 +26,15 @@ LegalCase-AI is a five-day academic project for citizens and advocates in India.
 - Raw document content is untrusted. Gemini decoding accepts uploads only when the content hash matches a bundled fictional Pune document. For citizen analysis, require explicit confirmation that every submitted message is fictional. Send only the bounded interview text and retrieved public passages. Keep Gemini unavailable for production data. Never log the key or provider request bodies.
 - Verify quotation text, retrieved passage IDs, and cited section numbers before presenting generated legal information. Keep source excerpts and preparation steps available when generation fails. Show scope, uncertainty, and official escalation resources.
 - Preserve user-reported facts and alleged claims. Record evidence references and owner review status separately. Build future diagrams, timelines, contradiction and gap analysis, adaptive question ranking, and argument-evidence matrices from this case data.
+
+## Case intelligence, collaboration and drafting
+
+- Reuse workbench modules for parsing, normalization, comparison, gaps, question ranking and NetworkX graphs. Keep graph snapshots scoped to the current case and reader. Match relevant entity, event and attribute before comparing claims. Preserve the original quote and disposition of each human review.
+- Use the same configurable P(q) = 0.35R + 0.30G + 0.15U + 0.20C scoring in both portals. Treat weights as experimental and handle urgent escalation before scoring. Keep existing official Maharashtra coverage and abstain when it is insufficient.
+- Store hashed invitation tokens, bind access to a verified recipient, enforce expiry and single use, and check the current selection on every protected operation. Separate message and evidence threads by invitation. Record owner-authorized attachments explicitly. Preserve independent case ownership and keep advocate notes private.
+- Generate drafts from source-linked records and accessible official references. Preserve revision history and require explicit human approval for export. Use ReportLab and python-docx where available, and maintain the safe OOXML fallback. The application does not send or file documents.
+- Keep Windows compatibility. MiniLM, BM25 and NumPy remain available when native FAISS is blocked. Private or edited texts must not enter advocate Gemini analysis. Allow only exact bundled fictional uploads for that workflow.
+
 ## Development rules
 
 - Use the exact project name LegalCase-AI in user-facing content. Keep modules readable and reuse existing application logic.

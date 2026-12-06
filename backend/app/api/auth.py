@@ -7,14 +7,16 @@ from ..models import AdvocateProfile, AuthSession, Role, User
 from ..schemas import Account, AdvocateRegister, CitizenRegister, Login
 from ..security import DUMMY_HASH, PASSWORDS, CurrentUser, Database, audit, claims_for, start_session
 
+from ..verification import decision
+
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
-def account_for(user: User) -> Account:
-    profile = user.advocate_profile
+def account_for(db: Database, user: User) -> Account:
+    status, reason = decision(db, user.advocate_profile)
     return Account(
         id=user.id, name=user.name, email=user.email, role=user.role,
-        verification_status=profile.verification_status if profile else None,
+        verification_status=status, verification_reason=reason,
     )
 
 
@@ -34,7 +36,7 @@ def register_user(
     except IntegrityError as error:
         db.rollback()
         raise HTTPException(409, "An account already uses this email address.") from error
-    return account_for(user)
+    return account_for(db, user)
 
 
 @router.post("/register/citizen", status_code=201)
@@ -62,7 +64,7 @@ def login(role: Role, payload: Login, request: Request, response: Response, db: 
         db.execute(delete(AuthSession).where(AuthSession.id == previous["jti"]))
     audit(db, user.id, "session.started", "user", user.id)
     start_session(db, user, response, request.app.state.settings)
-    return account_for(user)
+    return account_for(db, user)
 
 
 @router.post("/logout", status_code=204)
@@ -82,5 +84,5 @@ def logout(request: Request, db: Database) -> Response:
 
 
 @router.get("/me")
-def me(user: CurrentUser) -> Account:
-    return account_for(user)
+def me(user: CurrentUser, db: Database) -> Account:
+    return account_for(db, user)

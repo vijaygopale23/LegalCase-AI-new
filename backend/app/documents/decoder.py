@@ -28,7 +28,7 @@ KEYWORDS = {
 @lru_cache(maxsize=1)
 def demo_hashes() -> frozenset[str]:
     hashes = set()
-    for name in ("rental-agreement.txt", "payment-receipt.txt", "citizen-statement.txt", "landlord-communication.txt"):
+    for name in ("rental-agreement.txt", "payment-receipt.txt", "citizen-statement.txt", "landlord-communication.txt", "landlord-counterstatement.txt", "key-log.txt"):
         path = FIXTURES / name
         if not path.is_file():
             continue

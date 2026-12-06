@@ -1,4 +1,4 @@
-import { ArrowRight, ClipboardList, FileText, FolderOpen, Plus, Users } from 'lucide-react'
+import { ArrowRight, ClipboardList, FolderOpen, Plus } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -8,6 +8,7 @@ import { CaseRows, ResourceState } from './cases'
 import { VerificationStatus } from './portal'
 import { useResource } from './resources'
 import { useSession } from './session'
+import { DashboardActivity } from './workbench/drafting'
 import { EmptyState, PageHeading } from './ui'
 
 export function Dashboard({ role }: { role: PortalRole }) {
@@ -48,16 +49,13 @@ export function Dashboard({ role }: { role: PortalRole }) {
         {!cases ? <ResourceState error={error} retry={retry} label="cases" /> : cases.length ? <CaseRows items={cases.slice(0, 4)} base={base} /> : <EmptyState icon={FolderOpen} title="No cases yet" description="Your recently updated matters will appear here." />}
       </section>
       <section className="panel detail-panel next-panel"><h2>Next steps</h2>
-        {!citizen && account?.verification_status === 'pending' && <div className="next-item"><VerificationStatus verified={false} /><Link className="text-link" to={base + '/profile'}>Review account details <ArrowRight size={15} aria-hidden="true" /></Link></div>}
+        {!citizen && account?.verification_status !== 'verified' && <div className="next-item"><VerificationStatus verified={false} rejected={account?.verification_status === 'rejected'} /><Link className="text-link" to={base + '/profile'}>Review account details <ArrowRight size={15} aria-hidden="true" /></Link></div>}
         {incomplete && <div className="next-item"><strong>Add a case description</strong><Link className="text-link" to={base + '/cases/' + incomplete.id + '/edit'}>{incomplete.title}<ArrowRight size={15} aria-hidden="true" /></Link></div>}
         {cases?.length === 0 && <div className="next-item"><strong>Record your first matter</strong><Link className="text-link" to={newPath}>Create a case <ArrowRight size={15} aria-hidden="true" /></Link></div>}
         {cases && cases.length > 0 && !incomplete && (citizen || account?.verification_status !== 'pending') && <p className="muted">You have no pending case details.</p>}
         {!cases && <p className="muted">Case actions appear after your records load.</p>}
       </section>
     </div>
-    {!citizen && <section className="panel planned-links" aria-label="Collaboration and drafting">
-      <Link to={base + '/shared'}><Users size={21} aria-hidden="true" /><span><strong>Pending invitations</strong><small>Case invitations are planned</small></span><ArrowRight size={16} aria-hidden="true" /></Link>
-      <Link to={base + '/drafting'}><FileText size={21} aria-hidden="true" /><span><strong>Recent drafts</strong><small>Drafting is planned</small></span><ArrowRight size={16} aria-hidden="true" /></Link>
-    </section>}
+    {!citizen && <DashboardActivity role={role} />}
   </>
 }

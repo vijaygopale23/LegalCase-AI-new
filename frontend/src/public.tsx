@@ -56,7 +56,7 @@ export function PublicHome() {
       <section className="site-width public-section about-grid" id="about">
         <h2>About Us</h2>
         <div><p>LegalCase-AI is an academic project for citizens and advocates in India. Our research explores how future case analysis can link each finding to its supporting evidence and distinguish allegations from verified information.</p>
-          <p>The current release includes private document intake, a guided interview, and source-linked legal information for Maharashtra rental deposit disputes. Advocate analysis and secure collaboration are planned for later phases.</p></div>
+          <p>The current release includes private document intake, a guided interview, and source-linked legal information for Maharashtra rental deposit disputes. Advocates can analyse multiple documents, inspect evidence links, and prepare drafts. Case owners can decide what to share through a secure invitation.</p></div>
       </section>
     </main>
     <footer className="public-footer" id="privacy">

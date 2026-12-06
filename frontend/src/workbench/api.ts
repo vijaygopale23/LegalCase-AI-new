@@ -1,0 +1,81 @@
+import { request } from '../api'
+import type { Citation, Report } from '../phase2/api'
+
+export interface Source {
+  id: string; kind: 'document' | 'interview' | 'case' | 'legal'; title: string; quote: string
+  document_id: string | null; passage_id: string | null; locator: string | null; url: string | null
+}
+export interface Statement {
+  id: string; party: string; entity: string; event: string; attribute: string; value: string
+  source: Source; status: string; note: string; correction: string
+}
+export interface Conflict {
+  id: string; first: Statement; second: Statement; explanation: string; method: 'rules' | 'gemini'
+  status: string; note: string
+}
+export interface GraphNode { id: string; kind: string; label: string; status: string; sources: Source[]; x: number; y: number }
+export interface GraphEdge { id: string; source: string; target: string; kind: string; references: Source[] }
+export interface WorkbenchView {
+  mode: 'local' | 'local_and_gemini'; notice: string; summary: string; background: string; parties: string[]; documents: Source[]
+  claims: Statement[]; conflicts: Conflict[]; legal: Citation[]
+  events: { id: string; date: string; precision: string; description: string; party: string; status: string; source: Source }[]
+  gaps: { key: string; title: string; status: string; suggestion: string; sources: Source[] }[]
+  questions: { key: string; text: string; score: number }[]
+  matrix: { claim: Statement; supporting: Source[]; conflicting: Source[]; missing: string[]; status: string }[]
+  nodes: GraphNode[]; edges: GraphEdge[]
+}
+export interface ShareSelection {
+  description: boolean; interview: boolean; document_ids: string[]; messages: boolean; evidence_requests: boolean
+}
+export interface Invitation {
+  id: string; case_id: string; case_title: string; email: string; status: string
+  expires_at: string; selection: ShareSelection; token?: string
+}
+export interface Thread { id: string; name: string; messages: boolean; evidence_requests: boolean }
+export interface Message { id: string; sender_id: string; body: string; created_at: string }
+export interface EvidenceRequest { id: string; description: string; status: string; created_at: string; response: string; document_id: string | null }
+export interface Draft {
+  id: string; case_id: string | null; title: string; kind: string; revision: number; approved: boolean; updated_at: string
+}
+export interface DraftDetail extends Draft {
+  body: string
+  history: { number: number; title: string; body: string; approved: boolean; created_at: string }[]
+}
+export interface AuditEntry { id: string; action: string; actor_id: string | null; subject_id: string; created_at: string }
+
+const cases = (id: string) => '/cases/' + id
+const thread = (id: string, invite: string) => cases(id) + '/threads/' + invite
+
+export const work = {
+  analysis: (id: string, signal?: AbortSignal) => request<WorkbenchView>(cases(id) + '/workbench', 'GET', undefined, signal),
+  assist: (id: string) => request<WorkbenchView>(cases(id) + '/workbench/assist', 'POST'),
+  review: (id: string, item: string, state: string, note: string, correction: string) =>
+    request<WorkbenchView>(cases(id) + '/workbench/reviews/' + item, 'PUT', { state, note, correction }),
+  note: (id: string, signal?: AbortSignal) => request<{ body: string }>(cases(id) + '/private-note', 'GET', undefined, signal),
+  writeNote: (id: string, body: string) => request<{ body: string }>(cases(id) + '/private-note', 'PUT', { body }),
+  research: (query: string, explain: boolean) => request<Report>('/research', 'POST', { query, explain }),
+  invitations: (id: string, signal?: AbortSignal) => request<Invitation[]>(cases(id) + '/sharing', 'GET', undefined, signal),
+  invite: (id: string, data: ShareSelection & { email: string; hours: number }) =>
+    request<Invitation>(cases(id) + '/sharing', 'POST', data),
+  inbox: (signal?: AbortSignal) => request<Invitation[]>('/sharing/inbox', 'GET', undefined, signal),
+  decision: (token: string, decision: 'accept' | 'decline') => request<Invitation>('/sharing/decision', 'POST', { token, decision }),
+  revoke: (id: string, invite: string) => request<void>(cases(id) + '/sharing/' + invite, 'DELETE'),
+  threads: (id: string, signal?: AbortSignal) => request<Thread[]>(cases(id) + '/threads', 'GET', undefined, signal),
+  messages: (id: string, invite: string, signal?: AbortSignal) =>
+    request<Message[]>(thread(id, invite) + '/messages', 'GET', undefined, signal),
+  send: (id: string, invite: string, body: string) => request<Message>(thread(id, invite) + '/messages', 'POST', { body }),
+  requests: (id: string, invite: string, signal?: AbortSignal) =>
+    request<EvidenceRequest[]>(thread(id, invite) + '/requests', 'GET', undefined, signal),
+  ask: (id: string, invite: string, body: string) => request<EvidenceRequest>(thread(id, invite) + '/requests', 'POST', { body }),
+  respond: (id: string, invite: string, item: string, body: string, document_id: string | null) =>
+    request<EvidenceRequest>(thread(id, invite) + '/requests/' + item + '/response', 'POST', { body, document_id }),
+  drafts: (signal?: AbortSignal, caseId?: string) =>
+    request<Draft[]>(caseId ? '/drafts?case_id=' + caseId : '/drafts', 'GET', undefined, signal),
+  draft: (id: string, signal?: AbortSignal) => request<DraftDetail>('/drafts/' + id, 'GET', undefined, signal),
+  generate: (case_id: string, kind: string) => request<DraftDetail>('/drafts', 'POST', { case_id, kind }),
+  saveDraft: (id: string, revision: number, title: string, body: string) =>
+    request<DraftDetail>('/drafts/' + id, 'PUT', { revision, title, body }),
+  approve: (id: string, revision: number) => request<DraftDetail>('/drafts/' + id + '/approve', 'POST', { revision, reviewed: true }),
+  exportUrl: (id: string, format: 'pdf' | 'docx') => '/api/drafts/' + id + '/export/' + format,
+  audit: (signal?: AbortSignal) => request<AuditEntry[]>('/admin/audit', 'GET', undefined, signal),
+}

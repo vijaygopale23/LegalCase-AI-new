@@ -1,50 +1,65 @@
 import { ClipboardCheck } from 'lucide-react'
 import { useState } from 'react'
-import { api, readableError } from './api'
+import { api } from './api'
 import type { AdvocateReview } from './api'
-import { ActionDialog, ResourceState } from './cases'
-import { VerificationStatus } from './portal'
+import { ActionDialog, EmptyState, PageHeading, ResourceState, formatDate } from './ui'
+import { work } from './workbench/api'
+import { ActionFeedback, Badge, useAction } from './workbench/common'
 import { useResource } from './resources'
-import { EmptyState, Feedback, PageHeading, formatDate } from './ui'
 
 export function AdminVerification() {
-  const { data, setData, error, retry } = useResource(api.advocates)
-  const [selected, setSelected] = useState<AdvocateReview>()
-  const [busy, setBusy] = useState(false)
-  const [reviewError, setReviewError] = useState('')
-  const [feedback, setFeedback] = useState('')
+  const results = useResource(api.advocates)
+  const audit = useResource(work.audit)
+  const action = useAction()
+  const [review, setReview] = useState<{ item: AdvocateReview; accept: boolean }>()
+  const [reason, setReason] = useState('')
 
-  async function verify() {
-    if (!selected) return
-    setBusy(true)
-    setReviewError('')
-    try {
-      const result = await api.verifyAdvocate(selected.id)
-      setData((items) => items?.map((item) => item.id === result.id ? result : item))
-      setFeedback(result.name + ' was verified.')
-      setSelected(undefined)
-    } catch (problem) {
-      setReviewError(readableError(problem))
-    } finally {
-      setBusy(false)
-    }
+  function finish() {
+    if (!review) return
+    const choice = review
+    void action.run(async () => {
+      const updated = choice.accept ? await api.verifyAdvocate(choice.item.id) : await api.rejectAdvocate(choice.item.id, reason)
+      results.setData((rows) => rows?.map((item) => item.id === updated.id ? updated : item))
+      setReview(undefined)
+      audit.retry()
+    }, choice.accept ? 'Advocate approved.' : 'Verification rejected.')
   }
 
-  const ordered = data?.slice().sort((first, second) =>
-    first.verification_status.localeCompare(second.verification_status) || first.name.localeCompare(second.name),
-  )
+  const labels: Record<string, string> = { 'advocate.verified': 'Advocate approved', 'advocate.rejected': 'Verification rejected', 'admin.provisioned': 'Administrator provisioned' }
   return <>
-    <PageHeading title="Advocate verification" description="Check the submitted enrolment details against the relevant Bar Council record before approving a profile." />
-    {feedback && <Feedback>{feedback}</Feedback>}
-    {!ordered ? <ResourceState error={error} retry={retry} label="advocate profiles" /> : <section className="panel list-panel">
+    <PageHeading title="Advocate verification" description="Review submitted details against the relevant Bar Council record and record a decision." />
+    {!review && <ActionFeedback action={action} />}
+    <section className="panel list-panel">
       <div className="list-heading"><h2>Advocate profiles</h2></div>
-      {ordered.length ? <ul className="verification-list">{ordered.map((item) => <li key={item.id}>
-        <div className="verification-person"><strong>{item.name}</strong><span>{item.email}</span></div>
-        <div className="verification-council"><strong>{item.enrolment_number}</strong><span>{item.bar_council}</span></div>
-        <VerificationStatus verified={item.verification_status === 'verified'} />
-        {item.verified_at ? <span className="muted">{formatDate(item.verified_at)}</span> : <button className="button button-outline button-small" onClick={() => { setReviewError(''); setSelected(item) }}>Verify advocate</button>}
-      </li>)}</ul> : <EmptyState icon={ClipboardCheck} title="No advocate profiles" description="Submitted registrations will appear here." />}
-    </section>}
-    <ActionDialog open={Boolean(selected)} title="Verify advocate?" confirmLabel="Confirm verification" busy={busy} error={reviewError} onClose={() => setSelected(undefined)} onConfirm={verify}>Confirm that you have checked the submitted enrolment details for {selected?.name}.</ActionDialog>
+      {!results.data ? <ResourceState error={results.error} retry={results.retry} label="advocate profiles" /> : results.data.length ?
+        <ul className="verification-list">{results.data.map((item) => <li key={item.id}>
+          <div className="verification-person"><strong>{item.name}</strong><span>{item.email}</span>
+            {item.verification_reason && <span>{item.verification_reason}</span>}</div>
+          <div className="verification-council"><strong>{item.enrolment_number}</strong><span>{item.bar_council}</span></div>
+          <Badge status={item.verification_status} />
+          <div className="phase-actions">{item.verification_status !== 'verified' &&
+            <button type="button" className="button button-outline button-small" onClick={() => { setReason(''); setReview({ item, accept: true }) }}>
+              {item.verification_status === 'rejected' ? 'Approve on review' : 'Verify advocate'}</button>}
+            {item.verification_status === 'pending' &&
+              <button type="button" className="button button-outline button-small button-danger-text" onClick={() => { setReason(''); setReview({ item, accept: false }) }}>Reject</button>}
+            {item.verified_at && <span className="muted">{formatDate(item.verified_at)}</span>}</div>
+        </li>)}</ul> : <EmptyState icon={ClipboardCheck} title="No advocate profiles" description="Profiles appear here after advocate registration." />}
+    </section>
+    <section className="panel detail-panel workspace-editor"><h2>Verification audit records</h2>
+      {!audit.data ? <ResourceState error={audit.error} retry={audit.retry} label="audit records" /> : audit.data.length ?
+        <ul className="phase-findings">{audit.data.map((item) => <li key={item.id}><div className="workspace-title">
+          <strong>{labels[item.action] ?? item.action}</strong><span className="muted">{formatDate(item.created_at)}</span></div>
+          <p>Subject {results.data?.find((profile) => profile.id === item.subject_id)?.name ?? item.subject_id}</p>
+          {item.actor_id && <p className="muted">Administrator {item.actor_id}</p>}
+        </li>)}</ul> : <p className="muted workspace-empty">Verification decisions will appear here.</p>}
+    </section>
+    <ActionDialog open={Boolean(review)} title={review?.accept ? 'Verify advocate?' : 'Reject verification?'}
+      confirmLabel={review?.accept ? 'Confirm verification' : 'Confirm rejection'} danger={review?.accept === false}
+      busy={action.busy} error={action.error} onConfirm={finish} onClose={() => setReview(undefined)}>
+      {review?.accept ? <>Confirm that you have checked the details for {review.item.name}.</> : <>
+        Record the reason for this decision.
+        <span className="form-stack"><label>Rejection reason<textarea rows={3} value={reason} maxLength={1000} onChange={(event) => setReason(event.target.value)} /></label></span>
+      </>}
+    </ActionDialog>
   </>
 }

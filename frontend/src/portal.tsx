@@ -87,11 +87,11 @@ export function Profile({ role }: { role: PortalRole }) {
       <div><dt>Name</dt><dd>{account?.name}</dd></div>
       <div><dt>Email address</dt><dd>{account?.email}</dd></div>
       <div><dt>Portal</dt><dd>{titles[role]}</dd></div>
-      {role === 'advocate' && <div><dt>Advocate verification</dt><dd><VerificationStatus verified={account?.verification_status === 'verified'} /></dd></div>}
+      {role === 'advocate' && <div><dt>Advocate verification</dt><dd><VerificationStatus verified={account?.verification_status === 'verified'} rejected={account?.verification_status === 'rejected'} />{account?.verification_reason && <p className="muted">{account.verification_reason}</p>}</dd></div>}
     </dl></section>
   </>
 }
 
-export function VerificationStatus({ verified }: { verified: boolean }) {
-  return <span className={'status-badge ' + (verified ? 'status-open' : 'status-in_progress')}>{verified ? <ShieldCheck size={14} aria-hidden="true" /> : <BriefcaseBusiness size={14} aria-hidden="true" />}{verified ? 'Verified' : 'Verification pending'}</span>
+export function VerificationStatus({ verified, rejected = false }: { verified: boolean; rejected?: boolean }) {
+  return <span className={'status-badge ' + (verified ? 'status-open' : 'status-in_progress')}>{verified ? <ShieldCheck size={14} aria-hidden="true" /> : <BriefcaseBusiness size={14} aria-hidden="true" />}{verified ? 'Verified' : rejected ? 'Verification rejected' : 'Verification pending'}</span>
 }

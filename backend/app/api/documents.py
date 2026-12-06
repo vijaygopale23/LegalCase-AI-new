@@ -9,6 +9,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from starlette.concurrency import run_in_threadpool
 
+from ..access import access_for
 from ..config import Settings
 from ..documents.decoder import decode_demo, decoder_key, is_demo_document, local_decode
 from ..documents.extraction import InvalidDocument, extract_file
@@ -94,12 +95,13 @@ def accept_upload(settings: Settings, user: CaseUser, db: Database, case_id: UUI
 
 @router.get("")
 def list_documents(case_id: UUID, user: CaseUser, db: Database) -> list[DocumentSummary]:
-    find_case(case_id, user, db)
+    case = find_case(case_id, user, db)
+    scope = access_for(db, case, user)
     rows = db.execute(
         select(Document, DocumentExtraction).outerjoin(DocumentExtraction, DocumentExtraction.document_id == Document.id)
         .where(Document.case_id == str(case_id)).order_by(Document.created_at.desc(), Document.id)
     )
-    return [summary(document, extraction) for document, extraction in rows]
+    return [summary(document, extraction) for document, extraction in rows if scope.allows_document(document.id)]
 
 
 @router.post("", status_code=201)
@@ -129,6 +131,8 @@ async def upload_document(
 @router.get("/{document_id}")
 def document_detail(case_id: UUID, document_id: UUID, user: CaseUser, db: Database) -> DocumentDetail:
     case = find_case(case_id, user, db)
+    if not access_for(db, case, user).allows_document(str(document_id)):
+        raise HTTPException(404, "Document not found.")
     document = document_for(db, case_id, document_id)
     metadata = db.get(DocumentExtraction, document.id)
     return DocumentDetail(
@@ -140,7 +144,9 @@ def document_detail(case_id: UUID, document_id: UUID, user: CaseUser, db: Databa
 
 @router.get("/{document_id}/download")
 def download_document(case_id: UUID, document_id: UUID, request: Request, user: CaseUser, db: Database) -> Response:
-    find_case(case_id, user, db)
+    case = find_case(case_id, user, db)
+    if not access_for(db, case, user).allows_document(str(document_id)):
+        raise HTTPException(404, "Document not found.")
     document = document_for(db, case_id, document_id)
     try:
         path = storage_path(request.app.state.settings, document.storage_key)

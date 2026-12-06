@@ -1,6 +1,6 @@
 # LegalCase-AI
 
-LegalCase-AI is an academic case management and legal technology project for citizens and advocates in India. Phase 2 adds private document intake and a source-grounded citizen workflow for Maharashtra rental deposit disputes. The independent case workspaces, registration, and administrative verification remain available.
+LegalCase-AI is an academic case management and legal technology project for citizens and advocates in India. The application includes independent citizen and advocate workspaces, permission-scoped collaboration, evidence-linked case analysis, and legal drafting. The legal corpus covers selected Maharashtra rental provisions.
 
 ## Run on Windows
 
@@ -9,12 +9,11 @@ Install Python 3.11 or later and Node.js 20.19 or later with npm. From the proje
 ```powershell
 .\setup.cmd
 .\.venv\Scripts\python.exe -m scripts.seed_demo
-.\.venv\Scripts\python.exe -m scripts.seed_pune_demo
-.\.venv\Scripts\python.exe -m scripts.ingest_legal --download --embeddings
+.\.venv\Scripts\python.exe -m scripts.seed_workbench_demo
 .\start.cmd
 ```
 
-Setup installs packages and generates a random secret in the root `.env` if the file is missing. The two optional seed commands are restricted to development mode. The corpus command downloads missing official PDFs and the pinned local embedding model. It retains usable sources and reports unavailable PDFs. Startup runs Vite on http://127.0.0.1:5173 and FastAPI on http://127.0.0.1:8000. Open the Vite address in a browser. The startup terminal handles Ctrl+C. If the API fails to start, check `data/logs/backend-error.log` and confirm ports 8000 and 5173 are free.
+Setup installs packages and generates a random secret in the root `.env` if the file is missing. The two optional seed commands are restricted to development mode. The application uses the existing corpus in data/legal-corpus and the local embedding files. See Official legal corpus to rebuild them. Startup runs Vite on http://127.0.0.1:5173 and FastAPI on http://127.0.0.1:8000. Open the Vite address in a browser. The startup terminal handles Ctrl+C. If the API fails to start, check `data/logs/backend-error.log` and confirm ports 8000 and 5173 are free.
 
 To run each service in its own terminal after setup, use these commands from the project directory.
 
@@ -63,7 +62,7 @@ Root `.env` values follow [.env.example](.env.example). Environment variables se
 
 Relative paths resolve from the project root. The API applies additive migrations and creates the private directory on startup. Preserve the SQLite file and private document directory together. The frontend serves its own files only.
 
-JWTs live in HttpOnly, SameSite=Strict cookies. Logout revokes the corresponding database-backed session. The API checks current database permissions for every protected resource. Owners can read and change their own cases. Verified advocates with a case membership have read-only access. The administrator role can review advocate accounts and has no case access. Invitation creation and acceptance are planned for a later phase.
+JWTs live in HttpOnly, SameSite=Strict cookies. Logout revokes the corresponding database-backed session. The API checks current database permissions for every protected resource. Owners can read and change their own cases. Verified advocates with a case membership have read-only access. The administrator role can review advocate accounts and has no case access. Citizens can choose the description, interview, individual files, messaging, and evidence-request permissions to share. An invite is single-use, expires, and requires a verified advocate signed in as the named recipient. Revocation ends access through that grant.
 
 ## Checks and production assets
 
@@ -79,6 +78,8 @@ npm.cmd run build
 
 The build writes static files to `frontend/dist/`. For a local production-build preview, run `npm.cmd run preview` in `frontend` with the API running. The preview address is http://127.0.0.1:4173. Any deployment needs a separate HTTPS server or reverse proxy with SPA fallback and same-origin routing for `/api`. The Windows launcher is for local development. Rollup uses its published WebAssembly build for compatibility with Windows Application Control. [Rollup architecture](https://github.com/rollup/rollup/blob/master/ARCHITECTURE.md)
 
+The final implementation passed 46 backend tests, ESLint, TypeScript, and the Vite production build. Chrome exercised a fictional citizen case, approved complaint exports, scoped sharing and revocation, evidence requests, advocate analysis and drafting, and administrator approval and rejection. The follow-up Chrome check covered timeline uncertainty, disputes, and exact source navigation. Both synthetic DOCX exports opened in Microsoft Word. The PDF exports retained official source links.
+
 ## Phase 2 configuration and demo
 
 Set your own Gemini key in the existing root .env file. Keep the key out of version control. Google documents structured output for the default model, gemini-3.5-flash-lite. Set GEMINI_MODEL to a compatible model if your project uses a different one. [Gemini model documentation](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)
@@ -93,7 +94,7 @@ Set your own Gemini key in the existing root .env file. Keep the key out of vers
 | LEGAL_CORPUS_PATH | Public legal corpus, default data/legal-corpus. |
 | EMBEDDING_MODEL_PATH | Local tokenizer and quantized MiniLM ONNX graph, default data/embedding-model. |
 
-Sign in as the demo citizen and open **Fictional Pune rental deposit** in My Cases. It contains a fictional ₹30,000 dispute and four files from [examples/pune-rental](examples/pune-rental). Try the interview, Documents, Evidence checklist and Action roadmap tabs. The dashboard also starts a new guided interview using its problem input.
+Sign in as the demo citizen and open **Fictional Pune rental deposit** in My Cases. It contains a fictional ₹30,000 dispute and sample files from [examples/pune-rental](examples/pune-rental). Try the interview, Documents, Evidence checklist and Action roadmap tabs. The dashboard also starts a new guided interview using its problem input.
 
 The app stores original uploads privately and preserves extracted page, paragraph, line, or image references in SQLite. OCR runs locally and reports unavailable or partial extraction. DOCX uses python-docx where its native dependency can load. The application has a safe OOXML paragraph reader for Windows hosts that block lxml. Legal analysis shares only explicitly confirmed fictional interview text and public statutes with Gemini. The decoder shares text only from an exact bundled fictional file. Arbitrary uploaded files remain local. [Pune synthetic dataset](examples/pune-rental)
 
@@ -107,9 +108,27 @@ The India Code download for the Indian Contract Act, 1872 timed out. To add sect
 .\.venv\Scripts\python.exe -m scripts.ingest_legal --embeddings
 ```
 
+## Demonstration workflows
+
+1. Sign in as the demo citizen and open **Fictional Pune rental deposit**. The case includes a fictional deposit of ₹30,000, conflicting accounts, and a missing signed condition report. Start an interview, scan the files, and use **Complaint generator** to edit a refund request. Approve a saved revision before exporting.
+2. In **Share with Advocate**, enter advocate.demo@example.com and select the information, individual documents, and actions to share. Copy the single-use link. Open it in a separate browser profile signed in as the verified demo advocate. Accept the invitation and use the case messages and evidence request actions. The citizen can respond and attach a case file. The citizen can revoke access from the original case.
+3. In the advocate portal, open **Fictional Pune deposit evidence review** as an independent case. Inspect extracted claims and passages, the Mind Map, Timeline, contradictions, gaps, and matrix. Review the handover or payment conflict. Search legal research for Maharashtra rental agreement registration. Create a brief in Drafting Studio, save a revision, review it, and export PDF and DOCX.
+4. Sign in as the demo administrator to approve or reject a pending fictional advocate and inspect verification audit records.
+
+## Analysis and data contracts
+
+- **Source records.** A source includes its origin, original quotation, document and passage IDs when applicable, and page, paragraph, line, image, or interview location. Reported claims remain allegations or unreviewed records unless a human records a review. A correction preserves the original quotation. Claim review records belong to their reviewer.
+- **Case intelligence.** GET /api/cases/{id}/workbench recomputes a viewer-scoped SQLite snapshot when permitted inputs, review decisions, model configuration, or legal source data change. The snapshot includes the summary, dated events, potential conflicts, gaps, questions, matrix, legal citations, and graph. NetworkX constructs typed edges and a layered layout. React Flow renders the saved positions and supports inspecting sources. The engine analyses up to 400 extracted passages, 240 statements, and 32 graph claims per view.
+- **Timeline.** Dated statements can appear even when they do not match a rental event used by the contradiction engine. Exact dates and month-only dates are ordered. Ranges, relative dates and ambiguous dates keep their original wording and are marked uncertain. Each event retains the review state and source passage.
+- **Contradictions.** Entity grouping, event and attribute matching, exact dates and currency-normalized amounts govern deterministic comparisons. Approximate and ambiguous dates stay labelled. Unrelated charges and distinct currencies stay separate. Gemini can suggest comparisons and highlight source-linked details only from exact bundled fictional documents. The same local analysis is available when Gemini is disabled or fails. Human reviews can confirm a conflict, dismiss it, or leave it unresolved.
+- **Evidence and questions.** Category requirements include evidence records, incomplete extraction, unreconciled conflicts and statements awaiting review. P(q) = 0.35R + 0.30G + 0.15U + 0.20C. R is the schema relevance score for the question. G is the evidence or information importance, with available facts scored zero. U is a question-specific time-sensitivity score when the account mentions a deadline or imminent procedural event. C is one for a question connected to an unresolved contradiction and zero otherwise. Values are bounded to [0,1]. Immediate danger overrides the ranking, and previously answered questions are excluded. These are initial experimental parameters. Override them with QUESTION_WEIGHTS as four comma-separated values totalling 1.
+- **Collaboration.** The server stores a SHA-256 digest of an unpredictable invitation token, the intended email, expiry and scope. Each accepted invitation has its own conversation and evidence request history. A response can explicitly share a new or existing document with the recipient. The workbench rechecks permissions after a Gemini call returns or fails. Drafts created under a shared grant become inaccessible after revocation. Private advocate notes and reviews are scoped by advocate account.
+- **Drafting.** Both portals save editable, versioned drafts grounded in case records and available official source references. Approval creates an auditable revision. PDF and DOCX downloads require the current saved revision to be approved. ReportLab uses an available Unicode font for PDF. DRAFT_FONT_PATH can point to a TrueType font that includes the rupee symbol. If Windows blocks lxml, exports use the standard OOXML document parts. The app performs no external sending or filing.
+- **Research coverage.** The research page abstains outside the available Maharashtra rental topics. Optional research generation sends public topic labels and official passages only. The typed query stays local. Links point to the PDF page used by the analysis. An educational explanation cannot establish how a court would decide a specific case.
+
 ## Scope
 
-Future tools are labelled in the interface. TASKS.md tracks advanced advocate case analysis, graphs, drafting, invitations and messaging. This academic prototype is for educational use. Use fictional information in development and consult a qualified advocate for legal advice.
+This academic prototype is for educational use. Use fictional information in development and consult a qualified advocate for legal advice. Corpus expansion, research evaluation, deployment, and additional production hardening are tracked in TASKS.md.
 
 The built-in image generation tool created the cover photograph in `frontend/public/courthouse.webp` from this prompt.
 
