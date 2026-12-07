@@ -1,22 +1,27 @@
 from dataclasses import asdict
 from hashlib import sha256
 from pathlib import PurePath
+from typing import Literal
 from urllib.parse import quote
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from sqlalchemy import delete, select
+from pydantic import Field
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from starlette.concurrency import run_in_threadpool
 
-from ..access import access_for
+from ..access import access_for, begin_write
 from ..config import Settings
+from ..db import utc_now
+from ..documents.catalog import AnalyzedFile, analysis_for, passages_for
 from ..documents.decoder import decode_demo, decoder_key, is_demo_document, local_decode
 from ..documents.extraction import InvalidDocument, extract_file
 from ..documents.schemas import DecoderResult, DocumentDetail, DocumentSummary, EvidenceKind, PassageView
 from ..documents.storage import drain_deletions, queue_file, storage_path
 from ..intelligence.provider import GenerationUnavailable, analysis_lock
-from ..models import Document, DocumentExtraction, DocumentPassage, Role
+from ..intelligence.case_analysis import invalidate_report
+from ..models import Case, Document, DocumentExtraction, DocumentPassage, Role
 from ..schemas import Input
 from ..security import Database, audit
 from .cases import CaseUser, find_case
@@ -26,6 +31,12 @@ router = APIRouter(prefix="/cases/{case_id}/documents", tags=["Documents"])
 
 class DecodeRequest(Input):
     use_gemini: bool = False
+
+
+class ReviewReading(Input):
+    revision: str
+    state: Literal["reviewed", "needs_review"]
+    note: str = Field(default="", max_length=2200)
 
 
 def summary(document: Document, extraction: DocumentExtraction | None) -> DocumentSummary:
@@ -46,11 +57,7 @@ def document_for(db: Database, case_id: UUID, document_id: UUID) -> Document:
 
 
 def document_passages(db: Database, document_id: str) -> list[PassageView]:
-    rows = db.scalars(
-        select(DocumentPassage).where(DocumentPassage.document_id == document_id)
-        .order_by(DocumentPassage.position, DocumentPassage.id)
-    )
-    return [PassageView(id=row.id, kind=row.kind, position=row.position, method=row.method, text=row.text) for row in rows]
+    return passages_for(db, document_id)
 
 
 def accept_upload(settings: Settings, user: CaseUser, db: Database, case_id: UUID,
@@ -75,6 +82,8 @@ def accept_upload(settings: Settings, user: CaseUser, db: Database, case_id: UUI
         db.add(metadata)
         db.add_all(DocumentPassage(document_id=document.id, **asdict(passage)) for passage in extraction.passages)
         audit(db, user.id, "document.uploaded", "document", document.id)
+        invalidate_report(db, document.case_id)
+        db.execute(update(Case).where(Case.id == document.case_id).values(updated_at=utc_now()))
         with path.open("xb") as handle:
             wrote_file = True
             handle.write(data)
@@ -148,18 +157,91 @@ def download_document(case_id: UUID, document_id: UUID, request: Request, user: 
     if not access_for(db, case, user).allows_document(str(document_id)):
         raise HTTPException(404, "Document not found.")
     document = document_for(db, case_id, document_id)
+    content = original_bytes(request.app.state.settings, document)
+    return Response(
+        content, media_type=document.mime_type,
+        headers={"Content-Disposition": "attachment; filename*=UTF-8''" + quote(document.original_name, safe="")},
+    )
+
+
+def original_bytes(settings: Settings, document: Document) -> bytes:
     try:
-        path = storage_path(request.app.state.settings, document.storage_key)
+        path = storage_path(settings, document.storage_key)
         with path.open("rb") as handle:
             content = handle.read(document.byte_size + 1)
         if sha256(content).hexdigest() != document.sha256:
             raise ValueError("Document integrity check failed.")
     except (OSError, ValueError) as error:
         raise HTTPException(404, "The stored document is unavailable.") from error
-    return Response(
-        content, media_type=document.mime_type,
-        headers={"Content-Disposition": "attachment; filename*=UTF-8''" + quote(document.original_name, safe="")},
-    )
+    return content
+
+
+@router.post("/{document_id}/extract")
+def retry_extraction(case_id: UUID, document_id: UUID, request: Request, user: CaseUser, db: Database) -> DocumentSummary:
+    with analysis_lock(str(document_id)):
+        find_case(case_id, user, db, write=True)
+        document = document_for(db, case_id, document_id)
+        existing = db.get(DocumentExtraction, document.id)
+        if existing and existing.status == "complete":
+            return summary(document, existing)
+        settings = request.app.state.settings
+        try:
+            _, extracted = extract_file(document.original_name, original_bytes(settings, document), settings.tesseract_path)
+        except InvalidDocument as error:
+            raise HTTPException(422, str(error)) from error
+        db.rollback()
+        begin_write(db)
+        find_case(case_id, user, db, write=True)
+        document = document_for(db, case_id, document_id)
+        metadata = db.get(DocumentExtraction, document.id)
+        if metadata and metadata.status == "complete":
+            return summary(document, metadata)
+        current = {(row.kind, row.position): row for row in db.scalars(
+            select(DocumentPassage).where(DocumentPassage.document_id == document.id))}
+        incoming = {(row.kind, row.position): row for row in extracted.passages}
+        # A failed retry should retain usable passages from an earlier attempt.
+        replace = bool(incoming) or not current
+        next_status = extracted.status if replace else "partial"
+        if metadata is None:
+            metadata = DocumentExtraction(document_id=document.id, evidence_kind="other", status=next_status)
+            db.add(metadata)
+        metadata.status = next_status
+        retain = extracted.status != "complete" and bool(current.keys() - incoming.keys())
+        metadata.warnings = [*extracted.warnings, "Earlier usable passages were retained."] if retain else extracted.warnings
+        if replace:
+            changed = {key for key, row in incoming.items() if key not in current or
+                       (row.text, row.method) != (current[key].text, current[key].method)}
+            removed = current.keys() - incoming.keys() if not retain else set()
+            if changed or removed:
+                metadata.decoder_key = None
+                metadata.decoder_result = None
+            for key in removed | (changed & current.keys()):
+                db.delete(current[key])
+            db.flush()
+            db.add_all(DocumentPassage(document_id=document.id, **asdict(incoming[key])) for key in sorted(changed))
+        db.execute(update(Case).where(Case.id == str(case_id)).values(updated_at=utc_now()))
+        invalidate_report(db, str(case_id))
+        audit(db, user.id, "document.extraction_retried", "document", document.id)
+        db.commit()
+        return summary(document, metadata)
+
+
+@router.put("/{document_id}/reading-review")
+def review_reading(case_id: UUID, document_id: UUID, payload: ReviewReading, user: CaseUser, db: Database) -> AnalyzedFile:
+    if user.role != Role.CITIZEN:
+        raise HTTPException(403, "Reading review is available in the citizen portal.")
+    begin_write(db)
+    find_case(case_id, user, db, write=True)
+    document = document_for(db, case_id, document_id)
+    metadata = db.get(DocumentExtraction, document.id)
+    row, reading = analysis_for(db, document, metadata)
+    if payload.revision != reading.revision:
+        raise HTTPException(409, "The extracted content changed. Open the current reading before reviewing it.")
+    row.reviewed_key, row.review, row.note = reading.revision, payload.state, payload.note
+    db.execute(update(Case).where(Case.id == str(case_id)).values(updated_at=utc_now()))
+    audit(db, user.id, "document.reading_reviewed", "document", document.id)
+    db.commit()
+    return reading.model_copy(update={"review": payload.state, "review_note": payload.note})
 
 
 @router.delete("/{document_id}", status_code=204)
@@ -171,6 +253,8 @@ def delete_document(case_id: UUID, document_id: UUID, request: Request, user: Ca
     if not result.rowcount:
         raise HTTPException(404, "Document not found.")
     audit(db, user.id, "document.deleted", "document", str(document_id))
+    invalidate_report(db, str(case_id))
+    db.execute(update(Case).where(Case.id == str(case_id)).values(updated_at=utc_now()))
     db.commit()
     drain_deletions(db, request.app.state.settings)
 

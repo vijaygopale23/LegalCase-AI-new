@@ -1,0 +1,36 @@
+{
+  "retrieval": [
+    {"query":"When should a Maharashtra letting or leave and license agreement be registered in writing?", "relevant":["mh-rent:55"]},
+    {"query":"Must the landlord give a written receipt when receiving payment from a tenant?", "relevant":["mh-rent:31"]},
+    {"query":"Which local court hears a Maharashtra landlord tenant rent or possession case?", "relevant":["mh-rent:33"]},
+    {"query":"Can a Maharashtra landlord discontinue a tenant's essential water or electricity service?", "relevant":["mh-rent:29"]},
+    {"query":"What amounts can a landlord accept as a premium or deposit under the Maharashtra Rent Control Act?", "relevant":["mh-rent:56"]},
+    {"query":"Compensation for loss caused by breach and exclusion of remote damages in Indian contract law", "relevant":["contract-court:73","contract:73"]},
+    {"query":"Defective goods and deficiency in service definitions in the Consumer Protection Act 2019", "relevant":["consumer-act:2"]},
+    {"query":"Consumer commission replacement, repair or refund where a product defect is found", "relevant":["consumer-act:39"]},
+    {"query":"District Commission territorial jurisdiction where complainant resides or works in India", "relevant":["consumer-act:34"]},
+    {"query":"How do I submit an electronic consumer complaint and upload annexures?", "relevant":["consumer-act:35","consumer-filing:filing"]},
+    {"query":"Indian consumer limitation two years from accrual of the cause of action and condonation of delay under the current Act", "relevant":["consumer-act:69"]},
+    {"query":"Historical Consumer Protection Act 1986 deadline District Forum limitation 24A", "relevant":["consumer-1986:24A"]},
+    {"query":"Maruti Susheel Kumar warranty defective part replacement judicial reasoning", "relevant":["sci-maruti:reasoning"]},
+    {"query":"Yash Raj Films 2024 INSC 328 promotional trailer enforceable offer and unfair trade practice", "relevant":["sci-yash-raj:reasoning","sci-yash-raj:decision"]}
+  ],
+  "comparisons": [
+    {"name":"March key handover", "domain":"rental", "texts":["The keys were returned on 15 March 2026.","The keys were returned on 20 March 2026."], "expected":"direct_conflict"},
+    {"name":"Conflicting deposit receipts", "domain":"rental", "texts":["The tenant paid a security deposit of INR 22500.","The tenant paid a security deposit of INR 28500."], "expected":"direct_conflict"},
+    {"name":"Payment versus separate instalment", "domain":"rental", "texts":["The tenant paid a security deposit of INR 22500.","The tenant paid a separate deposit instalment of INR 4500."], "expected":"compatible_or_unresolved"},
+    {"name":"Move-out and later key return", "domain":"rental", "texts":["The tenant moved out on 12 March 2026.","The keys were returned on 20 March 2026."], "expected":"compatible_or_unresolved"},
+    {"name":"Equal amounts with different notation", "domain":"rental", "texts":["The tenant paid a security deposit of Rs. 25,000.","The tenant paid a security deposit of INR 25000."], "expected":"compatible_or_unresolved"},
+    {"name":"Same contract and trigger", "domain":"contract", "reference":"SY-429", "texts":["Clause 9: The provider shall deliver within 8 calendar days from payment.","Clause 9: The provider shall deliver within 14 calendar days from payment."], "expected":"direct_conflict"},
+    {"name":"Different contract triggers", "domain":"contract", "reference":"SY-430", "texts":["Clause 3: The supplier shall deliver within 5 business days from payment.","Clause 3: The supplier shall deliver within 10 business days from signature."], "expected":"compatible_or_unresolved"},
+    {"name":"Initial exterior and suspected interior", "domain":"warranty", "texts":["No visible external impact damage was recorded.","The manufacturer suspected possible internal damage."], "expected":"unresolved_discrepancy"},
+    {"name":"Suspicion alone", "domain":"warranty", "texts":["The service centre suspected possible physical damage."], "expected":"unsupported_allegation"},
+    {"name":"Uncertain dates", "domain":"rental", "texts":["The keys were returned around 4 May 2026.","The keys were returned on 9 May 2026."], "expected":"compatible_or_unresolved"}
+  ],
+  "questions": [
+    {"name":"Disputed handover with receipt present","pool":["matter","payment","agreement","handover","deductions"],"answered":["matter","payment"],"gaps":{"agreement":0.35,"handover":1,"deductions":0.72},"urgency":{"handover":0.8,"agreement":0.1,"deductions":0.3},"conflicts":["handover"],"important":["handover","deductions"],"irrelevant":[]},
+    {"name":"Warranty exclusion and missing diagnosis","pool":["invoice","warranty_terms","diagnosis","decision","deductions"],"answered":["invoice"],"gaps":{"warranty_terms":0.7,"diagnosis":1,"decision":0.8,"deductions":0},"urgency":{"diagnosis":0.7,"warranty_terms":0.3,"decision":0.4,"deductions":0},"conflicts":["diagnosis"],"important":["diagnosis","decision"],"irrelevant":["deductions"]},
+    {"name":"Deposit evidence and itemization","pool":["communication","handover","agreement","payment","deductions"],"answered":["handover"],"gaps":{"communication":0.3,"agreement":0.4,"payment":1,"deductions":0.95},"urgency":{"payment":0.5,"deductions":0.65,"agreement":0,"communication":0.1},"conflicts":["deductions"],"important":["payment","deductions"],"irrelevant":[]},
+    {"name":"Known diagnosis and outstanding written decision","pool":["invoice","diagnosis","warranty_terms","decision"],"answered":["invoice","diagnosis"],"gaps":{"warranty_terms":0.3,"decision":1},"urgency":{"decision":0.7,"warranty_terms":0},"conflicts":[],"important":["decision"],"irrelevant":[]}
+  ]
+}

@@ -5,14 +5,21 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import Field, StringConstraints
 from sqlalchemy import select
 
-from ..access import begin_write, find_case
+from ..access import access_for, begin_write, find_case
+from ..db import utc_now
+from ..drafting.advocate_studio import context_for, describe, sections_for
 from ..drafting.exports import DOCX_MEDIA, docx_file, pdf_file
 from ..drafting.templates import ADVOCATE_TYPES, CITIZEN_TYPES, build_draft
-from ..models import Case, Draft, Role, User
-from ..models.workspace import DraftRevision, DraftShare, ShareAccess
+from ..intelligence.resolution.planning import format_amount
+from ..models.resolution import ResolutionPreference
+from ..models import Case, Document, Draft, ProfessionalDraftBasis, ProfessionalInvestigation, Role, StudioDraft, User
+from ..models.connections import SharedDraftInputs
+from ..models.workspace import DraftRevision, DraftShare, InvitationScope, ShareAccess
 from ..schemas import Input
 from ..security import Database, audit
 from ..workbench.service import current_state
+from ..workbench.inquiry import REPORT_TYPES, load_inquiry
+from ..workbench.studio_scope import visible_scope
 from .cases import CaseUser
 
 router = APIRouter(prefix="/drafts", tags=["Drafting"])
@@ -40,11 +47,24 @@ def history(db: Database, draft: Draft) -> list[DraftRevision]:
 
 
 def share_allowed(db: Database, item: Draft, case: Case, user: User) -> bool:
+    studio = db.get(StudioDraft, item.id)
+    if studio and not visible_scope(db, case.id, user, studio.scope):
+        return False
     if case.owner_id == user.id:
         return True
     grant = db.get(ShareAccess, (case.id, user.id))
     scope = db.get(DraftShare, item.id)
-    return bool(scope and grant and scope.invitation_id == grant.invitation_id)
+    if not (scope and grant and scope.invitation_id == grant.invitation_id):
+        return False
+    permission = db.get(InvitationScope, grant.invitation_id)
+    if not permission:
+        return False
+    basis = db.get(SharedDraftInputs, item.id)
+    revision = permission.selection.get("narrowing_version", 0)
+    if not basis:
+        return revision == 0
+    existing = set(db.scalars(select(Document.id).where(Document.case_id == case.id, Document.id.in_(basis.document_ids))))
+    return basis.scope_version == revision and set(basis.document_ids) <= existing & set(permission.selection.get("document_ids", []))
 
 
 def authorized(db: Database, identifier: UUID, user: User) -> Draft:
@@ -61,10 +81,17 @@ def authorized(db: Database, identifier: UUID, user: User) -> Draft:
 def output(db: Database, draft: Draft, include_history: bool = False) -> dict:
     revisions = history(db, draft)
     latest = revisions[0] if revisions else None
+    basis = db.get(ProfessionalDraftBasis, draft.id)
+    studio = db.get(StudioDraft, draft.id)
+    revision = studio.details.get("basis") if studio else basis.revision if basis else ""
+    current = db.get(ProfessionalInvestigation, (draft.case_id, draft.author_id)) if draft.case_id and (studio or basis) else None
     return {
         "id": draft.id, "case_id": draft.case_id, "title": draft.title, "kind": draft.kind,
         "revision": latest.number if latest else 0, "approved": latest.approved if latest else False,
         "updated_at": latest.created_at if latest else draft.created_at,
+        "investigation_changed": bool(current and current.revision != revision),
+        "studio": studio is not None,
+        "studio_review": studio.details.get("review") if studio else None,
     } | ({"body": draft.body, "history": [
         {"number": row.number, "title": row.title, "body": row.body, "approved": row.approved,
          "created_at": row.created_at} for row in revisions
@@ -105,13 +132,35 @@ def create_draft(payload: DraftCreate, user: CaseUser, db: Database, request: Re
         grant = db.get(ShareAccess, (case.id, user.id))
         if not grant:
             raise HTTPException(403, "A current sharing invitation is required for shared-case drafts.")
-    _, analysis = current_state(db, case, user, request.app.state.retrieval, request.app.state.settings)
-    title, body = build_draft(payload.kind, case.title, analysis)
+    preferred_request = ""
+    if user.role == Role.CITIZEN and case.owner_id == user.id:
+        preference = db.get(ResolutionPreference, case.id)
+        if preference and preference.remedy:
+            preferred_request = "My current request is " + preference.remedy.replace("_", " ") + "."
+            if preference.amount:
+                preferred_request += " Claimed amount: " + format_amount(preference.amount) + ". " + preference.justification
+    professional = None
+    if user.role == Role.ADVOCATE and payload.kind in REPORT_TYPES:
+        if not access_for(db, case, user).evidence:
+            raise HTTPException(403, "Evidence analysis must be in scope to create an investigation report.")
+        professional = load_inquiry(db, case, user, request.app.state)
+        analysis = None
+    else:
+        _, analysis = current_state(db, case, user, request.app.state.retrieval, request.app.state.settings)
+    title, body = build_draft(payload.kind, case.title, analysis, preferred_request, professional)
     draft = Draft(case_id=case.id, author_id=user.id, title=title, body=body, kind=payload.kind)
     db.add(draft)
     db.flush()
+    if professional is not None:
+        db.add(ProfessionalDraftBasis(draft_id=draft.id, revision=professional.revision))
     if grant:
         db.add(DraftShare(draft_id=draft.id, invitation_id=grant.invitation_id))
+        permission = db.get(InvitationScope, grant.invitation_id)
+        inputs = ([item.document_id for item in analysis.documents if item.document_id] if analysis is not None else
+                  list(db.scalars(select(Document.id).where(Document.case_id == case.id,
+                              Document.id.in_(access_for(db, case, user).documents or ())))))
+        db.add(SharedDraftInputs(draft_id=draft.id, document_ids=inputs,
+                                 scope_version=permission.selection.get("narrowing_version", 0)))
     db.add(DraftRevision(draft_id=draft.id, number=1, title=title, body=body))
     audit(db, user.id, "draft.created", "draft", draft.id)
     db.commit()
@@ -127,6 +176,8 @@ def read(draft_id: UUID, user: CaseUser, db: Database):
 def update(draft_id: UUID, payload: DraftEdit, user: CaseUser, db: Database):
     begin_write(db)
     item = authorized(db, draft_id, user)
+    if db.get(StudioDraft, item.id):
+        raise HTTPException(409, "Use the Drafting Studio editor for this document.")
     current = output(db, item)
     if payload.revision != current["revision"]:
         raise HTTPException(409, "A newer revision exists. Reload before saving.")
@@ -146,21 +197,54 @@ def approve(draft_id: UUID, payload: Approval, user: CaseUser, db: Database):
         raise HTTPException(409, "Review the current revision before approval.")
     if not previous[0].approved:
         db.add(DraftRevision(draft_id=item.id, number=payload.revision + 1, title=item.title, body=item.body, approved=True))
+        studio = db.get(StudioDraft, item.id)
+        if studio:
+            review = {"revision": payload.revision + 1, "reviewer": user.name, "at": utc_now().isoformat()}
+            studio.details = studio.details | {"review": review, "earlier_reviews": [
+                *([studio.details["review"]] if studio.details.get("review") else []),
+                *studio.details.get("earlier_reviews", [])
+            ][:20]}
         audit(db, user.id, "draft.approved", "draft", item.id)
     db.commit()
     return output(db, item, True)
 
 
 @router.get("/{draft_id}/export/{format}")
-def export(draft_id: UUID, format: Literal["pdf", "docx"], user: CaseUser, db: Database, request: Request):
+def export(draft_id: UUID, format: Literal["pdf", "docx"], user: CaseUser, db: Database, request: Request, working: bool = False):
+    begin_write(db)
     item = authorized(db, draft_id, user)
+    studio = db.get(StudioDraft, item.id)
+    if studio and item.case_id:
+        case = find_case(item.case_id, user, db)
+        annexures = {row["id"] for row in studio.details["annexures"]}
+        available = set(db.scalars(select(Document.id).where(Document.case_id == case.id, Document.id.in_(annexures))))
+        if annexures - available or any(row["heading"] in ("Supporting documents", "13. Supporting documents and annexures")
+            for row in studio.details["sections"]) and set(studio.details.get("rendered_annexures", annexures)) != annexures:
+            raise HTTPException(409, "Remove unavailable annexures and regenerate their references before exporting.")
+        if item.kind == "analysis_report" and not working:
+            details = studio.details
+            services = request.app.state
+            data = context_for(db, case, user, services, access_for(db, case, user))
+            sections, sources = sections_for(item.kind, details["fields"], details["annexures"], details["tone"],
+                                             data, describe(item.kind, services))
+            if any(details["generated"].get(section["id"]) != section["text"] for section in sections) or sources != details["sources"]:
+                raise HTTPException(409, "Review the changed investigation sections before exporting the current report.")
+    if db.get(ProfessionalDraftBasis, item.id):
+        case = find_case(item.case_id, user, db)
+        if case.owner_id != user.id:
+            latest = load_inquiry(db, case, user, request.app.state, include_graph=False)
+            if db.get(ProfessionalDraftBasis, item.id).revision != latest.revision:
+                raise HTTPException(409, "The shared investigation changed. Generate a current report before exporting.")
     current = output(db, item)
-    if not current["approved"]:
+    if working and not studio:
+        raise HTTPException(422, "Working-draft download is available for Studio documents.")
+    if not current["approved"] and not working:
         raise HTTPException(409, "Review and approve the current revision before exporting.")
+    body = ("WORKING DRAFT · For professional review\n\n" if working else "") + item.body
     if format == "pdf":
-        data, media = pdf_file(item.title, item.body, request.app.state.settings.draft_font_path), "application/pdf"
+        data, media = pdf_file(item.title, body, request.app.state.settings.draft_font_path), "application/pdf"
     else:
-        data, media = docx_file(item.title, item.body), DOCX_MEDIA
+        data, media = docx_file(item.title, body), DOCX_MEDIA
     return Response(data, media_type=media, headers={
         "Content-Disposition": f'attachment; filename="legalcase-ai-{item.id[:8]}.{format}"',
     })

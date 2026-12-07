@@ -1,30 +1,31 @@
 import {
-  BookOpen, BriefcaseBusiness, ChevronRight, ClipboardCheck, FileScan, FileText, FolderOpen,
-  HandHeart, LayoutDashboard, LogOut, Menu, Settings, ShieldCheck, Sparkles, Users, X,
+  BookOpen, BriefcaseBusiness, ClipboardCheck, FileText, FolderOpen,
+  HandHeart, LayoutDashboard, LogOut, Menu, Plus, Settings, ShieldCheck, Users, X,
 } from 'lucide-react'
 import { useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { readableError } from './api'
-import type { PortalRole, Role } from './api'
+import type { Role } from './api'
 import { useSession } from './session'
-import { Brand, Feedback, PageHeading } from './ui'
+import { Brand, Feedback } from './ui'
 
 const citizenNav = [
   { label: 'Dashboard', path: '', icon: LayoutDashboard },
-  { label: 'AI Legal Assistant', path: '/assistant', icon: Sparkles },
   { label: 'My Cases', path: '/cases', icon: FolderOpen },
-  { label: 'Document Decoder', path: '/decoder', icon: FileScan },
+  { label: 'New Case', path: '/cases/new', icon: Plus },
   { label: 'Legal Aid', path: '/legal-aid', icon: HandHeart },
-  { label: 'Profile & Settings', path: '/profile', icon: Settings },
+  { label: 'My Advocate', path: '/my-advocate', icon: Users },
+  { label: 'Settings', path: '/settings', icon: Settings },
 ]
 
 const advocateNav = [
   { label: 'Dashboard', path: '', icon: LayoutDashboard },
   { label: 'My Cases', path: '/cases', icon: FolderOpen },
-  { label: 'Shared Cases', path: '/shared', icon: Users },
+  { label: 'New Case', path: '/cases/new', icon: Plus },
+  { label: 'Client Requests', path: '/client-requests', icon: Users },
   { label: 'Legal Research', path: '/research', icon: BookOpen },
   { label: 'Drafting Studio', path: '/drafting', icon: FileText },
-  { label: 'Profile & Settings', path: '/profile', icon: Settings },
+  { label: 'Settings', path: '/settings', icon: Settings },
 ]
 
 const adminNav = [{ label: 'Advocate verification', path: '', icon: ClipboardCheck }]
@@ -61,11 +62,10 @@ export function PortalLayout({ role }: { role: Role }) {
       <div id="portal-nav" className={menu ? 'sidebar-body is-open' : 'sidebar-body'}>
         <span className="sidebar-label">{titles[role]}</span>
         <nav aria-label={titles[role]}>{links.map(({ label, path, icon: Icon }) =>
-          <NavLink key={path} to={base + path} end={!path} onClick={() => setOpenedAt('')}><Icon size={18} aria-hidden="true" />{label}</NavLink>,
+          <NavLink key={path} to={base + path} end onClick={() => setOpenedAt('')}><Icon size={18} aria-hidden="true" />{label}</NavLink>,
         )}</nav>
         <div className="sidebar-bottom">
-          <Link className="sidebar-home" to="/">Public website <ChevronRight size={16} aria-hidden="true" /></Link>
-          <button className="sidebar-home" type="button" disabled={busy} onClick={logout}><LogOut size={17} aria-hidden="true" />{busy ? 'Signing out…' : 'Sign out'}</button>
+          <button className="sidebar-home" type="button" disabled={busy} onClick={logout}><LogOut size={17} aria-hidden="true" />{busy ? 'Signing out…' : 'Sign Out'}</button>
         </div>
       </div>
     </aside>
@@ -79,18 +79,6 @@ export function PortalLayout({ role }: { role: Role }) {
   </div>
 }
 
-export function Profile({ role }: { role: PortalRole }) {
-  const { account } = useSession()
-  return <>
-    <PageHeading title="Profile & Settings" description="Review your account details and workspace access." />
-    <section className="panel detail-panel"><h2>Account details</h2><dl className="detail-list">
-      <div><dt>Name</dt><dd>{account?.name}</dd></div>
-      <div><dt>Email address</dt><dd>{account?.email}</dd></div>
-      <div><dt>Portal</dt><dd>{titles[role]}</dd></div>
-      {role === 'advocate' && <div><dt>Advocate verification</dt><dd><VerificationStatus verified={account?.verification_status === 'verified'} rejected={account?.verification_status === 'rejected'} />{account?.verification_reason && <p className="muted">{account.verification_reason}</p>}</dd></div>}
-    </dl></section>
-  </>
-}
 
 export function VerificationStatus({ verified, rejected = false }: { verified: boolean; rejected?: boolean }) {
   return <span className={'status-badge ' + (verified ? 'status-open' : 'status-in_progress')}>{verified ? <ShieldCheck size={14} aria-hidden="true" /> : <BriefcaseBusiness size={14} aria-hidden="true" />}{verified ? 'Verified' : rejected ? 'Verification rejected' : 'Verification pending'}</span>

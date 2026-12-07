@@ -1,0 +1,238 @@
+import { useCallback, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { request } from '../api'
+import { useResource } from '../resources'
+import { ActionDialog, PageHeading, ResourceState } from '../ui'
+import { ActionFeedback, useAction } from '../workbench/common'
+import './style.css'
+
+const root = '/legal-aid/conversations'
+type Language = 'auto' | 'en' | 'hi' | 'mr' | 'hinglish'
+const languages = { auto: 'Detect automatically', en: 'English', hi: 'Hindi', mr: 'Marathi', hinglish: 'Hinglish' }
+type Conversation = { id: string; title: string; language: Language; case_id: string | null }
+type Reference = { id: string; title: string; section: string; publisher: string; excerpt: string; link: string }
+type Turn = { id: string; question: string; request_id: string; status: string; fictional?: boolean; response: {
+  text?: string; language?: Exclude<Language, 'auto'>; mode?: string; sources?: Reference[]; priority?: string
+} }
+type Detail = Conversation & { turns: Turn[] }
+type Prompt = { request_id: string; question: string; fictional: boolean }
+type Review = { request_id: string; title: string; category: string; description: string; location: string; outcome: string; missing: string[]
+  summary: string; amounts: string[]; reported_dates: string[]; parties: string[]; facts: { label: string; value: string; state: string }[] }
+const questions = [
+  'My landlord is not returning my security deposit. What can I do?',
+  'A company is refusing to honor my product warranty. What are my options?',
+  'How can I prepare a consumer complaint?',
+  'What documents should I preserve for a legal dispute?',
+  'How can I access free legal assistance?',
+]
+const small = 'button button-outline button-small'
+
+function safeLink(href: string) {
+  try { const url = new URL(href); return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined }
+  catch { return undefined }
+}
+
+function Markdown({ text }: { text: string }) {
+  return <>{text.trim().split(/\n\s*\n/).map((block, index) => {
+    const lines = block.split('\n')
+    if (/^#{1,4}\s/.test(block) && lines.length === 1) return <h3 key={index}>{block.replace(/^#{1,4}\s/, '')}</h3>
+    if (lines.every(line => /^\d+\.\s/.test(line))) return <ol key={index} className="aid-ordered">
+      {lines.map((line, i) => <li key={i}>{line.replace(/^\d+\.\s/, '')}</li>)}</ol>
+    if (lines.every(line => /^[-*]\s/.test(line))) return <ul key={index} className="aid-list">
+      {lines.map((line, i) => <li key={i}>{line.slice(2)}</li>)}</ul>
+    if (lines.length > 2 && lines.every(line => line.startsWith('|')) && /^[| :\s-]+$/.test(lines[1])) {
+      const cell = (line: string) => line.replace(/^\||\|$/g, '').split('|').map(item => item.trim())
+      return <div className="aid-table" key={index}><table><thead><tr>{cell(lines[0]).map((item, i) => <th scope="col" key={i}>{item}</th>)}</tr></thead>
+        <tbody>{lines.slice(2).map((line, i) => <tr key={i}>{cell(line).map((item, j) => <td key={j}>{item}</td>)}</tr>)}</tbody></table></div>
+    }
+    return <p key={index} className="aid-text">{block}</p>
+  })}</>
+}
+
+function Answer({ turn, retry, stop, busy }: { turn: Turn; retry: () => void; stop: () => void; busy: boolean }) {
+  const [copy, setCopy] = useState('')
+  if (turn.status === 'pending') return <div className="aid-reply"><p>Preparing a reply…</p><button className={small} onClick={stop}>Stop</button></div>
+  if (turn.status !== 'complete') return <div className="aid-reply"><p>{turn.status === 'stopped' ? 'Reply stopped.' : 'The reply could not be prepared.'}</p>
+    <button className={small} disabled={busy} onClick={retry}>Retry response</button></div>
+  const result = turn.response
+  return <article className={'aid-reply ' + (result.priority === 'urgent' ? 'aid-urgent' : '')}>
+    <p className="muted">{result.mode === 'gemini-assisted' ? 'Gemini-assisted organization of verified guidance'
+      : result.mode === 'local-fallback' ? 'Local guidance · Gemini unavailable' : 'Local legal guidance'}</p>
+    <div lang={result.language === 'hinglish' ? 'hi-Latn' : result.language}><Markdown text={result.text ?? ''} /></div>
+    {result.sources?.length ? <details><summary>Official sources</summary><ul className="aid-citations">
+      {result.sources.map(source => <li key={source.id}><a href={safeLink(source.link)} className="text-link" target="_blank" rel="noopener noreferrer">
+        {source.title} · {source.section}</a><p className="muted">{source.publisher}</p><blockquote>{source.excerpt}</blockquote></li>)}
+    </ul></details> : null}
+    <div className="phase-actions"><button className="text-link" type="button" onClick={async () => {
+      try { await navigator.clipboard.writeText(result.text ?? ''); setCopy('Copied.') }
+      catch { setCopy('Select and copy the response text.') }
+    }}>Copy response</button><small role="status">{copy}</small></div>
+  </article>
+}
+
+function Chat({ selected, onChanged }: { selected: string; onChanged: () => void }) {
+  const endpoint = root + '/' + selected
+  const load = useCallback((signal: AbortSignal) => request<Detail>(endpoint, 'GET', undefined, signal), [endpoint])
+  const resource = useResource(load)
+  const action = useAction()
+  const navigation = useNavigate()
+  const [question, setQuestion] = useState('')
+  const [fictional, setFictional] = useState(false)
+  const [progress, setProgress] = useState<Prompt>()
+  const [failed, setFailed] = useState<Prompt>()
+  const [review, setReview] = useState<Review>()
+  const [renaming, setRenaming] = useState(false)
+  const inFlight = useRef<AbortController | undefined>(undefined)
+  const data = resource.data
+  if (!data) return <ResourceState error={resource.error} retry={resource.retry} label="conversation" />
+  const busy = !!progress || action.busy
+  const send = async (prompt: Prompt) => {
+    if (inFlight.current) return
+    const controller = new AbortController()
+    inFlight.current = controller
+    setProgress(prompt); setFailed(undefined)
+    try {
+      const result = await request<Turn>(endpoint + '/turns', 'POST', prompt, controller.signal)
+      resource.setData(current => current && { ...current, turns: current.turns.some(item => item.id === result.id)
+        ? current.turns.map(item => item.id === result.id ? result : item) : [...current.turns, result] })
+      resource.retry()
+      onChanged()
+    } catch {
+      if (!controller.signal.aborted) setFailed(prompt)
+    } finally {
+      if (inFlight.current === controller) { inFlight.current = undefined; setProgress(undefined) }
+    }
+  }
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!question.trim()) return
+    const prompt = { request_id: crypto.randomUUID(), question: question.trim(), fictional }
+    setQuestion('')
+    void send(prompt)
+  }
+  function stop(id: string) {
+    void action.run(async () => {
+      await request(endpoint + '/turns/' + id + '/stop', 'PUT')
+      inFlight.current?.abort()
+      inFlight.current = undefined
+      setProgress(undefined)
+      resource.retry()
+    }, 'Reply stopped.')
+  }
+  function modify(payload: object) {
+    void action.run(async () => {
+      const updated = await request<Conversation>(endpoint, 'PATCH', payload)
+      resource.setData({ ...data!, ...updated })
+      setRenaming(false)
+      onChanged()
+    })
+  }
+  return <div className="aid-chat">
+    <header className="aid-chat-header"><div><h2>{data.title}</h2><div className="phase-actions">
+      <button className="text-link" type="button" onClick={() => setRenaming(!renaming)}>Rename</button>
+      {data.case_id ? <Link className="text-link" to={'/citizen/cases/' + data.case_id}>Open linked case</Link> :
+        <button className="text-link" type="button" disabled={!data.turns.length || busy} onClick={() =>
+          void action.run(async () => setReview(await request<Review>(endpoint + '/case-review')))}>Create case from conversation</button>}</div></div>
+      <label className="aid-language">Reply language<select value={data.language} disabled={busy} onChange={e => modify({ language: e.target.value })}>
+        {Object.entries(languages).map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select></label></header>
+    <ActionFeedback action={action} />
+    {renaming && <form className="form-stack" onSubmit={event => {
+      event.preventDefault(); modify({ title: String(new FormData(event.currentTarget).get('title')) })
+    }}><label>Conversation name<input name="title" required maxLength={120} defaultValue={data.title} /></label>
+      <button className={small} type="submit" disabled={busy}>Save name</button></form>}
+    {review && <section className="aid-review"><h3>Review what will go into the case</h3>
+      <p>{review.title} · {review.category}</p><p>{review.summary}</p>
+      {review.parties.length > 0 && <p>Parties to confirm · {review.parties.join(', ')}</p>}
+      {review.amounts.length > 0 && <p>Reported amounts · {review.amounts.join(', ')}</p>}
+      {review.reported_dates.length > 0 && <p>Reported dates · {review.reported_dates.join(', ')}</p>}
+      {review.facts.length > 0 && <details><summary>Extracted facts to check</summary><ul className="aid-list">
+        {review.facts.map((item, i) => <li key={i}>{item.label} · {item.value} ({item.state.replace('_', ' ')})</li>)}
+      </ul></details>}
+      <p className="muted">Edit the relevant facts below. The case will be built from the information you confirm.</p>
+      <form className="form-stack" onSubmit={event => {
+        event.preventDefault()
+        const form = new FormData(event.currentTarget)
+        const value = { request_id: review.request_id, description: form.get('description'), location: form.get('location'),
+          outcome: form.get('outcome'), confirmed: form.has('confirmed') }
+        void action.run(async () => {
+          const result = await request<{ id: string }>(endpoint + '/case-review', 'POST', value)
+          navigation('/citizen/cases/' + result.id)
+        })
+      }}><label>Relevant facts<textarea name="description" required minLength={12} maxLength={10000} defaultValue={review.description} rows={6} /></label>
+        <div className="form-columns"><label>Location<input name="location" maxLength={180} defaultValue={review.location} /></label>
+          <label>Desired outcome<input name="outcome" maxLength={1000} defaultValue={review.outcome} /></label></div>
+        <ul className="aid-list">{review.missing.map(item => <li key={item}>{item}</li>)}</ul>
+        <label className="check-row"><input type="checkbox" name="confirmed" required /> I reviewed the information going into the case.</label>
+        <div className="phase-actions"><button className="button button-primary" type="submit" disabled={busy}>Create case</button>
+          <button className={small} type="button" onClick={() => setReview(undefined)}>Cancel</button></div>
+      </form></section>}
+    <div className="aid-transcript" aria-live="polite">
+      {!data.turns.length && !progress && <div className="aid-suggestions"><h3>What do you need help with?</h3>
+        {questions.map(item => <button className="text-link" type="button" key={item} onClick={() => setQuestion(item)}>{item}</button>)}</div>}
+      {data.turns.map(turn => <div key={turn.id}>
+        <p className="aid-question">{turn.question}</p><Answer turn={turn}
+          retry={() => void send({ request_id: turn.request_id, question: turn.question, fictional: !!turn.fictional })}
+          stop={() => stop(turn.request_id)} busy={busy} />
+      </div>)}
+      {progress && !data.turns.some(turn => turn.request_id === progress.request_id) && <>
+        <p className="aid-question">{progress.question}</p><p>Preparing a reply…</p>
+      </>}
+      {failed && <div role="alert"><p>Could not complete the request.</p><button className={small} onClick={() => void send(failed)}>Retry response</button></div>}
+    </div>
+    <form className="aid-composer" onSubmit={submit}>
+      <label className="sr-only" htmlFor="aid-prompt">Ask a question</label>
+      <textarea id="aid-prompt" rows={3} maxLength={3500} placeholder="Ask about your rights, evidence, or where to turn" value={question}
+        onChange={event => setQuestion(event.target.value)} />
+      <div className="phase-actions"><button className="button button-primary" type="submit" disabled={busy || !question.trim()}>Send</button>
+        {progress && <button className={small} type="button" onClick={() => stop(progress.request_id)}>Stop generating</button>}</div>
+      <label className="check-row"><input type="checkbox" checked={fictional} onChange={e => setFictional(e.target.checked)} disabled={busy} />
+        This message is fictional. Allow optional Gemini assistance if every message is fictional.</label>
+    </form>
+  </div>
+}
+
+export function LegalAidChat() {
+  const [query, setQuery] = useState('')
+  const [selected, setSelected] = useState('')
+  const [removing, setRemoving] = useState<Conversation>()
+  const load = useCallback((signal: AbortSignal) => request<Conversation[]>(root + '?q=' + encodeURIComponent(query), 'GET', undefined, signal), [query])
+  const list = useResource(load)
+  const action = useAction()
+  const active = selected || list.data?.[0]?.id
+  function create() {
+    void action.run(async () => {
+      const row = await request<Conversation>(root, 'POST', {})
+      setQuery('')
+      list.setData(items => [row, ...(items ?? [])])
+      setSelected(row.id)
+    })
+  }
+  return <><PageHeading title="Legal Aid" description="Ask a question about Indian legal procedures or how to prepare." />
+    <div className="aid-layout"><aside className="aid-history panel" aria-label="Conversation history">
+      <button className="button button-primary" type="button" onClick={create} disabled={action.busy}>New Chat</button>
+      <label>Search conversations<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
+      {!list.data ? <ResourceState error={list.error} retry={list.retry} label="history" /> :
+        list.data.length ? <ul>{list.data.map(item => <li key={item.id}>
+          <button className="text-link" type="button" aria-current={active === item.id ? 'true' : undefined} onClick={() => setSelected(item.id)}>{item.title}</button>
+          <button className="text-link muted" type="button" onClick={() => setRemoving(item)} aria-label={'Delete ' + item.title}>Delete</button>
+        </li>)}</ul> : <p className="muted">{query ? 'No matching conversations.' : 'No saved conversations.'}</p>}
+    </aside>
+    <section className="panel aid-main" aria-label="Legal Aid conversation"><ActionFeedback action={action} />
+      {active ? <Chat key={active} selected={active} onChanged={list.retry} /> : <div className="aid-suggestions">
+        <h2>Start a private conversation</h2><p>No case is needed to ask about a legal term, a complaint, or what records to keep.</p>
+        <button className={small} type="button" disabled={action.busy} onClick={create}>Start a conversation</button>
+      </div>}
+    </section></div>
+    <ActionDialog open={!!removing} title="Delete this conversation?" confirmLabel="Delete conversation" danger busy={action.busy}
+      error={action.error} onClose={() => setRemoving(undefined)} onConfirm={() => {
+        if (!removing) return
+        void action.run(async () => {
+          await request(root + '/' + removing.id, 'DELETE')
+          list.setData(items => items?.filter(item => item.id !== removing.id))
+          if (active === removing.id) setSelected('')
+          setRemoving(undefined)
+        })
+      }}>The chat will be removed. A case created from it stays in My Cases.</ActionDialog>
+  </>
+}

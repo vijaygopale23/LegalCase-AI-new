@@ -1,0 +1,30 @@
+.inquiry-section, .inquiry-section [id] { scroll-margin-top: 5.5rem; }
+.inquiry-nav { flex-wrap: wrap; }
+.inquiry-filters, .inquiry-map-tools, .inquiry-badges {
+  display: flex; flex-wrap: wrap; gap: .55rem .85rem; align-items: end; margin-block: .65rem;
+}
+.inquiry-filters label { display: grid; gap: .3rem; max-width: 100%; }
+.inquiry-filters input, .inquiry-filters select { max-width: min(100%, 31rem); }
+.inquiry-filters .check-row, .inquiry-review .check-row { display: flex; gap: .4rem; align-items: center; }
+.inquiry-review { margin-top: .65rem; }
+.inquiry-review form { margin-top: .6rem; max-width: 50rem; }
+.inquiry-table { max-width: 100%; }
+.inquiry-table td { min-width: 10rem; }
+.inquiry-table td:first-child { min-width: 15rem; }
+.inquiry-table td:last-child { min-width: 13rem; }
+.inquiry-timeline { list-style: none; border-inline-start: 1px solid #ccd9c9; padding-inline-start: 1.2rem; margin-block: .75rem 1.2rem; }
+.inquiry-timeline li { position: relative; padding-block: .7rem; }
+.inquiry-timeline li::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: #55765e; position: absolute; inset-inline-start: -1.47rem; top: 1.19rem; }
+.inquiry-provision, .inquiry-map-details { border-top: 1px solid #dbe4d8; padding-top: .7rem; margin-top: .7rem; }
+.inquiry-map-panel { min-width: 0; }
+.inquiry-map-canvas { height: min(61vh, 620px); min-height: 360px; margin-top: .6rem; overflow: hidden; border: 1px solid #d5e0d3; border-radius: 10px; background: #fcfdf9; }
+.inquiry-map-canvas .react-flow { color-scheme: light; --xy-background-color: #fcfdf9; }
+.inquiry-map-node { color: #213629; border: 1px solid #9cab9a; border-radius: 9px; font-size: 14px; display: grid; place-items: center; overflow-wrap: anywhere; }
+.inquiry-map-selected { outline: 3px solid #477452; outline-offset: 1px; }
+.inquiry-map-full { isolation: isolate; position: fixed; inset: 0; z-index: 200; overflow: auto; background: #fcfdf9; }
+.inquiry-map-full .inquiry-map-canvas { height: 64vh; }
+@media (max-width: 550px) {
+  .inquiry-filters label { flex: 1 1 100%; }
+  .inquiry-filters select { width: 100%; }
+  .inquiry-map-canvas { min-height: 330px; }
+}

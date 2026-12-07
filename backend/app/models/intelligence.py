@@ -53,6 +53,19 @@ class AssistantTurn(Base):
     answer_id: Mapped[str] = mapped_column(ForeignKey("interview_answers.id", ondelete="CASCADE"), unique=True)
 
 
+class CasePreparation(Base):
+    __tablename__ = "case_preparations"
+
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"), primary_key=True)
+    location: Mapped[str] = mapped_column(Text, default="")
+    outcome: Mapped[str] = mapped_column(Text, default="")
+    request_key: Mapped[str] = mapped_column(String(64), default="")
+    source_key: Mapped[str] = mapped_column(String(64), default="")
+    snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
+    assistance_key: Mapped[str | None] = mapped_column(String(64))
+    assistance: Mapped[dict | None] = mapped_column(JSON)
+
+
 class EvidenceReview(Base):
     __tablename__ = "evidence_reviews"
 
@@ -61,3 +74,21 @@ class EvidenceReview(Base):
     status: Mapped[str] = mapped_column(String(20))
     note: Mapped[str] = mapped_column(Text, default="")
     source_key: Mapped[str] = mapped_column(String(64))
+
+
+class DocumentReading(Base):
+    __tablename__ = "document_readings"
+
+    document_id: Mapped[str] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True)
+    source_key: Mapped[str] = mapped_column(String(64))
+    result: Mapped[dict] = mapped_column(JSON)
+    reviewed_key: Mapped[str | None] = mapped_column(String(64))
+    review: Mapped[str | None] = mapped_column(String(20))
+    note: Mapped[str] = mapped_column(Text, default="")
+
+
+class SkippedClarification(Base):
+    __tablename__ = "skipped_clarifications"
+
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"), primary_key=True)
+    question_key: Mapped[str] = mapped_column(String(40), primary_key=True)

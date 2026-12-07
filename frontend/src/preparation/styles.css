@@ -1,0 +1,29 @@
+.readiness-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 7px 16px; }
+.readiness-heading select { margin-left: 8px; width: auto; }
+.readiness-progress { display: grid; gap: 5px; margin: 12px 0 6px; }
+.readiness-progress progress, .document-upload progress { width: min(100%, 320px); accent-color: var(--green); }
+.readiness-list { margin-top: 10px; }
+.readiness-list > li { display: grid; gap: 5px; padding: 10px 0; overflow-wrap: anywhere; }
+.readiness-list > li + li { border-top: 1px solid var(--line); }
+.readiness-list .button, .readiness-list .text-link { justify-self: start; }
+.readiness-source-links { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.clarification { display: grid; gap: 7px; }
+.clarification legend { font-weight: 650; font-size: 1.06rem; margin-bottom: 5px; }
+.clarification-options { display: grid; gap: 8px; }
+.document-drop { padding: 15px; border: 1px dashed var(--line); border-radius: 8px; background: #f7f9f4; }
+.document-library { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.25fr); gap: 15px; align-items: start; }
+.document-file-actions { padding: 4px 0 0 7px; }
+.document-reading { display: grid; gap: 8px; overflow-wrap: anywhere; }
+.document-reading h3 { font-weight: 650; margin-top: 7px; }
+.document-facts > div { padding: 7px 0; border-top: 1px solid var(--line); }
+.document-facts dt { font-weight: 640; }
+.document-facts dd { margin: 2px 0; }
+.document-facts .document-source { margin-inline-start: 8px; font-size: .84rem; }
+.document-passage { border-left: 2px solid var(--line); padding-left: 10px; max-height: 290px; overflow: auto; }
+.document-image { display: block; width: auto; max-width: 100%; max-height: 300px; margin: 9px 0; }
+.passport-table { overflow-x: auto; }
+.passport-table table { width: 100%; font-size: .87rem; border-collapse: collapse; margin-top: 8px; }
+.passport-table th, .passport-table td { padding: 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .document-library { grid-template-columns: minmax(0, 1fr); }
+}

@@ -6,6 +6,7 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from ..models import AssistantTurn, Case, CaseIntelligence, Document, DocumentExtraction, EvidenceReview, InterviewAnswer
+from ..models.intelligence import CasePreparation
 from .interview import classify, local_facts, messages, missing_questions, scope_guidance
 from .provider import fingerprint
 from .schemas import (
@@ -112,6 +113,7 @@ class Context:
     saved: CaseIntelligence | None
     description: str
     turns: list[Turn]
+    location: str = ""
     ranked: list | None = None
 
     @property
@@ -120,7 +122,7 @@ class Context:
 
     @property
     def scope(self):
-        return classify(self.description, self.turns)
+        return classify(f"{self.description}\n{self.location}", self.turns)
 
     @property
     def key(self) -> str:
@@ -137,10 +139,14 @@ class Context:
 
 
 def context_for(db: Session, case: Case, *, rank_questions: bool = True, include_description: bool = True,
-                include_turns: bool = True) -> Context:
+                include_turns: bool = True, current_description: bool = False) -> Context:
     saved = db.get(CaseIntelligence, case.id) if include_description else None
-    intake = (saved.intake if saved and saved.intake is not None else case.description) if include_description else ""
-    context = Context(case, saved, intake, stored_turns(db, case.id) if include_turns else [])
+    intake_details = db.get(CasePreparation, case.id) if include_description else None
+    intake = case.description if include_description else ""
+    if saved and saved.intake is not None and not current_description:
+        intake = saved.intake
+    context = Context(case, saved, intake, stored_turns(db, case.id) if include_turns else [],
+                      location=intake_details.location if intake_details else "")
     if not rank_questions:
         return context
     from ..access import Access
@@ -158,7 +164,7 @@ def context_for(db: Session, case: Case, *, rank_questions: bool = True, include
         db, case.id, context.scope, case_documents(db, case.id), context.turns, intake,
     ) if item.reviewed}
     gaps = identify(material.documents, claims, conflicts, rental, statuses)
-    context.ranked = ranked_case_questions(intake, context.turns, context.scope, gaps, conflicts,
+    context.ranked = ranked_case_questions(f"{intake}\n{context.location}", context.turns, context.scope, gaps, conflicts,
                                             db.info.get("question_weights", DEFAULT_WEIGHTS))
     return context
 
@@ -176,6 +182,12 @@ def save_context(db: Session, context: Context, extra: list[Fact] | None = None)
     state.scope = context.scope
     state.missing_information = [question.model_dump() for question in context.questions]
     return state
+
+
+def invalidate_report(db: Session, case_id: str) -> None:
+    saved = db.get(CaseIntelligence, case_id)
+    if saved and saved.report_key:
+        saved.report_key = None
 
 
 def workspace(db: Session, context: Context) -> CaseWorkspace:

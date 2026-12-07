@@ -9,6 +9,7 @@ from ..documents.decoder import is_demo_document
 from ..intelligence.interview import classify
 from ..intelligence.schemas import Turn
 from ..models import Case, Claim, Document, DocumentExtraction, DocumentPassage
+from ..models.investigation import InvestigationReview
 from .extract import claims_for, party_names
 from .types import Source, Statement
 
@@ -47,6 +48,11 @@ def load_material(db: Session, case: Case, access: Access, description: str, tur
     for turn in turns:
         sources.append((Source(id=turn.answer_id, kind="interview", title=turn.text, quote=turn.answer,
                                locator="Interview answer"), turn.key))
+    if access.owner:
+        for review in db.scalars(select(InvestigationReview).where(InvestigationReview.case_id == case.id).limit(50)):
+            if review.clarification:
+                sources.append((Source(id="review:" + review.claim_id, kind="interview", title="Citizen clarification",
+                                       quote=review.clarification, locator="Evidence review"), "statement"))
 
     query = select(Document, DocumentExtraction).outerjoin(DocumentExtraction).where(Document.case_id == case.id)
     if access.documents is not None:

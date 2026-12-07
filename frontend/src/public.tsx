@@ -34,11 +34,11 @@ export function PublicHome() {
         <div className="section-intro"><h2 id="workspaces-heading">A workspace for each role</h2><p>Start with the tools that fit how you work.</p></div>
         <div className="workspace-directory">
           <article><span className="icon-tile"><UserRound size={22} aria-hidden="true" /></span><div>
-            <h3>For citizens</h3><p>Describe what happened, create a private case, and keep the case details and status up to date.</p>
+            <h3>For citizens</h3><p>Describe what happened, organize supporting documents, and work through evidence gaps and possible next steps.</p>
             <Link className="text-link" to="/citizen/register">Create a citizen account <ArrowRight size={16} aria-hidden="true" /></Link>
           </div></article>
           <article><span className="icon-tile"><BriefcaseBusiness size={22} aria-hidden="true" /></span><div>
-            <h3>For advocates</h3><p>Organise your own matters in a dedicated workspace. Submit your enrolment details for manual verification.</p>
+            <h3>For advocates</h3><p>Investigate private cases, compare evidence, research eligible sources, and prepare reviewed drafts.</p>
             <Link className="text-link" to="/advocate/register">Create an advocate account <ArrowRight size={16} aria-hidden="true" /></Link>
           </div></article>
         </div>
@@ -48,15 +48,15 @@ export function PublicHome() {
           <div className="section-intro"><h2>How it works</h2></div>
           <div className="how-grid">
             <article><FileText size={23} aria-hidden="true" /><h3>Create an account</h3><p>Choose the citizen or advocate portal and sign in.</p></article>
-            <article><FolderOpen size={23} aria-hidden="true" /><h3>Start your case</h3><p>Add a title, a category, and your account of what happened.</p></article>
-            <article><LockKeyhole size={23} aria-hidden="true" /><h3>Return to your workspace</h3><p>Review your case records and update their status as the matter progresses.</p></article>
+            <article><FolderOpen size={23} aria-hidden="true" /><h3>Start your case</h3><p>Describe what happened and add records when available. Advocates can also start from documents.</p></article>
+            <article><LockKeyhole size={23} aria-hidden="true" /><h3>Review and decide what to share</h3><p>Inspect source passages and select what an invited advocate can see.</p></article>
           </div>
         </div>
       </section>
       <section className="site-width public-section about-grid" id="about">
         <h2>About Us</h2>
-        <div><p>LegalCase-AI is an academic project for citizens and advocates in India. Our research explores how future case analysis can link each finding to its supporting evidence and distinguish allegations from verified information.</p>
-          <p>The current release includes private document intake, a guided interview, and source-linked legal information for Maharashtra rental deposit disputes. Advocates can analyse multiple documents, inspect evidence links, and prepare drafts. Case owners can decide what to share through a secure invitation.</p></div>
+        <div><p>LegalCase-AI is an academic project for citizens and advocates in India. It links case findings to their original sources and keeps reported allegations, documentary statements, and professional reviews separate.</p>
+          <p>Guided preparation and legal information focus on selected consumer warranty and Maharashtra rental deposit issues. Advocates can compare documents, inspect evidence links, and prepare drafts. Sharing requires a case invitation, and demonstration advocate approvals are made within the project.</p></div>
       </section>
     </main>
     <footer className="public-footer" id="privacy">

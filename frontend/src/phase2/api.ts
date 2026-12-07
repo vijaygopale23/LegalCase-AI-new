@@ -116,6 +116,7 @@ export const phase2 = {
     request<DocumentSummary>(documentPath(caseId) + '?' + new URLSearchParams({ name: file.name, kind }), 'POST', file),
   downloadUrl: (caseId: string, id: string) => '/api' + documentPath(caseId, id) + '/download',
   deleteDocument: (caseId: string, id: string) => request<void>(documentPath(caseId, id), 'DELETE'),
+  retryExtraction: (caseId: string, id: string) => request<DocumentSummary>(documentPath(caseId, id) + '/extract', 'POST'),
   decode: (caseId: string, id: string, useGemini = false) =>
     request<DecoderResult>(documentPath(caseId, id) + '/decode', 'POST', { use_gemini: useGemini }),
   start: (description: string, requestId: string) =>

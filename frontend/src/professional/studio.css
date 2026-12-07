@@ -1,0 +1,38 @@
+.studio-chat-layout { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); align-items: start; gap: 1rem; }
+.studio-history { display: grid; gap: .65rem; }
+.studio-history label { display: grid; gap: .35rem; }
+.studio-history-entry { width: 100%; text-align: start; overflow-wrap: anywhere; }
+.studio-history-entry[aria-current] { text-decoration: underline; font-weight: 650; }
+.studio-chat, .studio-editor, .studio-generator { min-width: 0; }
+.studio-turn { border-block-start: 1px solid #dce5d9; padding-block: 1rem; margin-top: .65rem; }
+.studio-question { padding: .65rem .95rem; border-radius: 8px; background: #edf3e9; max-width: 78%; margin-inline-start: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.studio-answer h3, .studio-chat h3 { margin-block: .85rem .38rem; }
+.studio-answer p, .studio-print p { margin-block: .42rem; overflow-wrap: anywhere; }
+.studio-answer ul, .studio-answer ol, .studio-print ul, .studio-print ol { padding-inline-start: 1.65rem; }
+.studio-answer ol, .studio-print ol { list-style: decimal; }
+.studio-answer ul, .studio-print ul { list-style: disc; }
+.studio-judgment { display: grid; gap: .35rem; }
+.studio-judgment div { display: grid; grid-template-columns: minmax(7rem, 9rem) 1fr; gap: .5rem; }
+.studio-judgment dt { font-weight: 650; }
+.studio-judgment dd { margin: 0; }
+.studio-composer, .studio-template, .studio-save { border-block-start: 1px solid #dce5d9; padding-top: .9rem; margin-top: 1rem; }
+.studio-check { display: flex; align-items: flex-start; gap: .55rem; margin-block: .4rem; }
+.studio-fields { margin-block: .7rem; }
+.studio-fields label, .studio-fields textarea, .studio-fields input { min-width: 0; width: 100%; }
+.studio-print { padding: 1.4rem; background: #fff; border: 1px solid #dce5d9; margin-top: .5rem; }
+.studio-print section { margin-block: .8rem; }
+.studio-validation { margin: .5rem 0 .55rem 1.1rem; list-style: disc; }
+.studio-table th, .studio-table td { min-width: 7rem; }
+@media (max-width: 850px) {
+  .studio-chat-layout { grid-template-columns: minmax(0, 1fr); }
+  .studio-history { max-height: 13rem; overflow-y: auto; }
+  .studio-question { max-width: 95%; }
+  .studio-judgment div { grid-template-columns: 1fr; gap: .2rem; }
+}
+@media print {
+  body:has(.studio-print) * { visibility: hidden; }
+  body:has(.studio-print) .studio-print,
+  body:has(.studio-print) .studio-print * { visibility: visible; }
+  body:has(.studio-print) .studio-print { position: absolute; inset: 0 0 auto; padding: 0; margin: 0; border: 0; }
+  body:has(.studio-print) .studio-print h3 { break-after: avoid; }
+}

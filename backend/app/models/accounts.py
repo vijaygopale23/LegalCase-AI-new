@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import Enum, ForeignKey, String, Text
+from sqlalchemy import Enum, ForeignKey, LargeBinary, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..db import Base, Record, UtcTimestamp
@@ -59,6 +59,19 @@ class AuthSession(Base):
     id: Mapped[str] = mapped_column(primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     expires_at: Mapped[datetime] = mapped_column(UtcTimestamp(), index=True)
+
+
+class AccountSettings(Base):
+    __tablename__ = "account_settings"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    phone: Mapped[str] = mapped_column(String(35), default="")
+    language: Mapped[str] = mapped_column(String(10), default="auto")
+    location: Mapped[str] = mapped_column(String(300), default="")
+    practice: Mapped[str] = mapped_column(String(250), default="")
+    experience: Mapped[int | None] = mapped_column()
+    introduction: Mapped[str] = mapped_column(Text, default="")
+    image: Mapped[bytes | None] = mapped_column(LargeBinary)
 
 
 class AuditLog(Record, Base):

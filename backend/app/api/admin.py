@@ -80,7 +80,7 @@ def reject_advocate(user_id: UUID, payload: Rejection, admin: Administrator, db:
 @router.get("/audit")
 def verification_audit(_admin: Administrator, db: Database):
     rows = db.scalars(select(AuditLog).where(AuditLog.action.in_(
-        ("advocate.verified", "advocate.rejected", "admin.provisioned"),
+        ("advocate.verified", "advocate.rejected", "advocate.reverification_requested", "admin.provisioned"),
     )).order_by(AuditLog.created_at.desc()).limit(100))
     return [{"id": row.id, "action": row.action, "actor_id": row.actor_id,
              "subject_id": row.subject_id, "created_at": row.created_at} for row in rows]

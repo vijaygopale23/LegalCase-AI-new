@@ -39,7 +39,7 @@ class Record:
 def make_engine(settings: Settings) -> Engine:
     settings.database_path.parent.mkdir(parents=True, exist_ok=True)
     settings.private_storage_path.mkdir(parents=True, exist_ok=True)
-    engine = create_engine(URL.create("sqlite", database=str(settings.database_path)))
+    engine = create_engine(URL.create("sqlite", database=str(settings.database_path)), connect_args={"timeout": 30})
 
     @event.listens_for(engine, "connect")
     def enable_foreign_keys(connection, _record):

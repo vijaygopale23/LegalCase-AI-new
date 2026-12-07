@@ -25,7 +25,8 @@ export function AdminVerification() {
     }, choice.accept ? 'Advocate approved.' : 'Verification rejected.')
   }
 
-  const labels: Record<string, string> = { 'advocate.verified': 'Advocate approved', 'advocate.rejected': 'Verification rejected', 'admin.provisioned': 'Administrator provisioned' }
+  const labels: Record<string, string> = { 'advocate.verified': 'Advocate approved', 'advocate.rejected': 'Verification rejected',
+    'advocate.reverification_requested': 'Updated details require verification', 'admin.provisioned': 'Administrator provisioned' }
   return <>
     <PageHeading title="Advocate verification" description="Review submitted details against the relevant Bar Council record and record a decision." />
     {!review && <ActionFeedback action={action} />}
@@ -50,7 +51,7 @@ export function AdminVerification() {
         <ul className="phase-findings">{audit.data.map((item) => <li key={item.id}><div className="workspace-title">
           <strong>{labels[item.action] ?? item.action}</strong><span className="muted">{formatDate(item.created_at)}</span></div>
           <p>Subject {results.data?.find((profile) => profile.id === item.subject_id)?.name ?? item.subject_id}</p>
-          {item.actor_id && <p className="muted">Administrator {item.actor_id}</p>}
+          {item.actor_id && <p className="muted">{item.action === 'advocate.reverification_requested' ? 'Advocate' : 'Administrator'} {item.actor_id}</p>}
         </li>)}</ul> : <p className="muted workspace-empty">Verification decisions will appear here.</p>}
     </section>
     <ActionDialog open={Boolean(review)} title={review?.accept ? 'Verify advocate?' : 'Reject verification?'}

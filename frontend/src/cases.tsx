@@ -1,14 +1,20 @@
-import { ArrowLeft, ArrowRight, ChevronRight, FileText, FolderOpen, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronRight, FileText, FolderOpen, MoreHorizontal, Pencil, Plus } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, NavLink, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, readableError } from './api'
 import type { CaseFields, CaseRecord, CaseStatus, PortalRole } from './api'
-import { IntelligenceWorkspace } from './phase2/assistant'
-import { DocumentWorkspace } from './phase2/documents'
+import { CitizenOverview } from './citizen'
+import { CitizenResolution } from './resolution/citizen'
+import { CitizenDrafts } from './citizen-drafts/workspace'
+import { CitizenUpdates } from './citizen-drafts/updates'
+import { ProfessionalChanges, ProfessionalDocuments, ProfessionalOverview } from './professional/workspace'
+import { CitizenDocuments } from './preparation/documents'
+import { CitizenPreparation } from './preparation/interview'
+import { CitizenEvidence } from './evidence/citizen'
 import { useResource } from './resources'
-import { AdvocateAnalysis } from './workbench/analysis'
-import { DraftStudio } from './workbench/drafting'
+import { AdvocateInquiry, InquiryChanges } from './professional/inquiry-workspace'
+import { AdvocateStudio, StudioChanges } from './professional/advocate-studio'
 import { CollaborationPanel, InvitationInbox, PrivateNotes, SharePanel } from './workbench/sharing'
 import { ActionDialog, Breadcrumb, CaseStatusBadge, EmptyState, Feedback, PageHeading, ResourceState, formatDate, statusLabels } from './ui'
 
@@ -16,28 +22,38 @@ const categories = ['Consumer', 'Housing & property', 'Employment', 'Family', 'C
 
 const citizenSections = [
   ['overview', 'Overview'],
-  ['interview', 'Legal interview'],
-  ['evidence', 'Evidence checklist'],
-  ['roadmap', 'Action roadmap'],
+  ['preparation', 'Preparation'],
   ['documents', 'Documents'],
-  ['complaints', 'Complaint generator'],
-  ['share', 'Share with Advocate'],
-  ['messages', 'Messages'],
-  ['request-evidence', 'Evidence requests'],
+  ['evidence', 'Evidence'],
+  ['resolution', 'Resolution'],
+  ['drafts-report', 'Drafts & Report'],
+  ['case-updates', 'Case Updates'],
 ]
 
 const advocateSections = [
   ['overview', 'Overview'],
   ['documents', 'Documents'],
+  ['evidence-analysis', 'Evidence Analysis'],
   ['mind-map', 'Mind Map'],
-  ['timeline', 'Timeline'],
-  ['contradictions', 'Contradictions & Evidence Gaps'],
-  ['matrix', 'Argument-Evidence Matrix'],
-  ['notes', 'Private Notes'],
+  ['investigation', 'Investigation'],
+  ['reports-drafts', 'Reports & Drafts'],
+  ['case-updates', 'Case Updates'],
 ]
 
-export function CaseRows({ items, base }: { items: CaseRecord[]; base: string }) {
-  return <ul className="case-list">{items.map((item) => <li key={item.id}>
+const citizenViews: Record<string, [string, string][]> = {
+  preparation: [['interview', 'Legal interview']],
+  resolution: [['roadmap', 'Action roadmap']],
+  'drafts-report': [['complaints', 'Complaint generator']],
+  'case-updates': [['updates', 'Case changes'], ['messages', 'Conversation'], ['share', 'Connect with Advocate']],
+}
+const advocateViews: Record<string, [string, string][]> = {
+  investigation: [['research', 'Case investigation'], ['notes', 'Private notes']],
+  'reports-drafts': [['draft', 'Draft a document']],
+  'case-updates': [['messages', 'Conversation']],
+}
+
+export function CaseRows({ items, base, manage }: { items: CaseRecord[]; base: string; manage?: (item: CaseRecord) => void }) {
+  return <ul className="case-list">{items.map((item) => <li key={item.id} className={manage ? 'managed-case-row' : undefined}>
     <Link to={base + '/cases/' + item.id} className="case-row">
       <span className="record-icon"><FileText size={19} aria-hidden="true" /></span>
       <span className="case-row-title"><strong>{item.title}</strong><small>{item.category}</small></span>
@@ -45,29 +61,55 @@ export function CaseRows({ items, base }: { items: CaseRecord[]; base: string })
       <span className="case-date">{formatDate(item.updated_at)}</span>
       <ChevronRight className="case-chevron" size={17} aria-hidden="true" />
     </Link>
+    {manage && item.can_edit && <details className="case-management advocate-management">
+      <summary className="icon-button" aria-label={'Manage ' + item.title}><MoreHorizontal size={18} /></summary>
+      <div><button type="button" onClick={(event) => {
+        event.currentTarget.closest('details')?.removeAttribute('open')
+        manage(item)
+      }}>Delete case</button></div>
+    </details>}
   </li>)}</ul>
 }
 
 export function CasesIndex({ role, shared = false }: { role: PortalRole; shared?: boolean }) {
   const base = '/' + role
-  const { data, error, retry } = useResource(api.cases)
+  const { data, error, retry, setData } = useResource(api.cases)
   const [search, setSearch] = useState('')
   const location = useLocation()
-  const visible = data?.filter((item) => item.can_edit !== shared) ?? []
+  const visible = data?.filter((item) => !shared || !item.can_edit) ?? []
   const query = search.trim().toLocaleLowerCase('en-IN')
   const filtered = visible.filter((item) => (item.title + ' ' + item.category).toLocaleLowerCase('en-IN').includes(query))
   const deleted = (location.state as { deleted?: boolean } | null)?.deleted
+  const [selection, setSelection] = useState<CaseRecord>()
+  const [deleteError, setDeleteError] = useState('')
+  const [deleting, setDeleting] = useState(false)
+
+  async function remove() {
+    if (!selection) return
+    setDeleting(true)
+    try {
+      await api.deleteCase(selection.id)
+      setData((items) => items?.filter((item) => item.id !== selection.id))
+      setSelection(undefined)
+    } catch (problem) {
+      setDeleteError(readableError(problem))
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   return <>
-    <PageHeading title={shared ? 'Shared Cases' : 'My Cases'} description={shared ? 'Review matters where you have been granted access.' : 'Review or update the matters in your workspace.'}>
+    <PageHeading title={shared ? 'Client Requests' : 'My Cases'} description={shared ? 'Review invitations and cases shared with you.' : 'Review or update the matters in your workspace.'}>
       {!shared && <Link className="button button-primary" to={base + '/cases/new'}><Plus size={18} aria-hidden="true" /> New case</Link>}
     </PageHeading>
     {deleted && <Feedback>Case deleted.</Feedback>}
     {shared && <InvitationInbox onChange={retry} />}
     {!data ? <ResourceState error={error} retry={retry} label="cases" /> : <section className="panel list-panel mt-4">
       <div className="list-heading"><h2>{shared ? 'Cases you can view' : 'Case records'}</h2>{visible.length > 0 && <label className="search-label"><span className="sr-only">Search cases</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search cases" /></label>}</div>
-      {filtered.length ? <CaseRows items={filtered} base={base} /> : <EmptyState icon={FolderOpen} title={query ? 'No matching cases' : shared ? 'No shared cases' : 'No cases yet'} description={query ? 'Try another title or category.' : shared ? 'Cases you have access to will appear here.' : 'Create a case to start keeping track of a matter.'} />}
+      {filtered.length ? <CaseRows items={filtered} base={base} manage={shared ? undefined : setSelection} /> : <EmptyState icon={FolderOpen} title={query ? 'No matching cases' : shared ? 'No shared cases' : 'No cases yet'} description={query ? 'Try another title or category.' : shared ? 'Cases you have access to will appear here.' : 'Create a case to start keeping track of a matter.'} />}
     </section>}
+    <ActionDialog open={Boolean(selection)} title="Permanently delete this case?" confirmLabel="Delete case" busy={deleting} error={deleteError}
+      danger onClose={() => { setSelection(undefined); setDeleteError('') }} onConfirm={() => void remove()}>{selection?.title}</ActionDialog>
   </>
 }
 
@@ -122,20 +164,29 @@ export function NewCase({ role }: { role: PortalRole }) {
 }
 
 function CaseWorkspace({ role, id, edit }: { role: PortalRole; id: string; edit: boolean }) {
-  const navigate = useNavigate()
   const location = useLocation()
-  const { section = 'overview' } = useParams()
+  const { section: slug = 'overview' } = useParams()
   const load = useCallback((signal: AbortSignal) => api.case(id, signal), [id])
   const { data, error, retry } = useResource(load)
-  const [deleting, setDeleting] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [deleteError, setDeleteError] = useState('')
+  const citizen = role === 'citizen'
   const base = '/' + role
-  const list = base + (data && !data.can_edit ? '/shared' : '/cases')
+  const list = base + (data && !data.can_edit ? '/client-requests' : '/cases')
   const casePath = base + '/cases/' + id
-  const listLabel = data && !data.can_edit ? 'Shared Cases' : 'My Cases'
+  const listLabel = data && !data.can_edit ? 'Client Requests' : 'My Cases'
   const saved = (location.state as { saved?: string } | null)?.saved
   const tabBar = useRef<HTMLElement>(null)
+  const sections = citizen ? citizenSections : advocateSections
+  const groups = citizen ? citizenViews : advocateViews
+  const query = new URLSearchParams(location.search)
+  const legacyView = query.get('view') ?? ''
+  const evidenceAnchor = citizen ? '' : ['timeline', 'contradictions', 'matrix'].includes(slug) ? slug :
+    slug === 'investigation' && legacyView === 'timeline' ? 'timeline' :
+    slug === 'evidence-analysis' && ['contradictions', 'matrix'].includes(legacyView) ? legacyView : ''
+  const alias = slug === 'request-evidence' ? 'case-updates' : Object.keys(groups).find((key) => groups[key].some(([name]) => name === slug))
+  const section = alias ?? slug
+  const views = groups[section]
+  const requestedView = query.get('view') === 'request-evidence' ? 'messages' : query.get('view')
+  const view = views?.find(([name]) => name === requestedView)?.[0] ?? views?.[0]?.[0] ?? section
 
   useEffect(() => {
     const bar = tabBar.current
@@ -147,66 +198,50 @@ function CaseWorkspace({ role, id, edit }: { role: PortalRole; id: string; edit:
     else if (active.right > viewport.right) bar.scrollLeft += active.right - viewport.right + 5
   }, [section, data])
 
-  async function remove() {
-    setBusy(true)
-    setDeleteError('')
-    try {
-      await api.deleteCase(id)
-      navigate(list, { replace: true, state: { deleted: true } })
-    } catch (problem) {
-      setDeleteError(readableError(problem))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   if (!data) return <><Link className="text-link back-link" to={list}><ArrowLeft size={16} aria-hidden="true" />{listLabel}</Link><ResourceState error={error} retry={retry} label="case" /></>
   if (edit) return data.can_edit
     ? <><Breadcrumb to={casePath} label={data.title} current="Edit" /><PageHeading title="Edit case" /><CaseForm base={base} record={data} /></>
     : <Navigate to={casePath} replace />
+  if (evidenceAnchor) return <Navigate to={casePath + '/evidence-analysis#' + evidenceAnchor} state={location.state} replace />
+  if (alias) {
+    query.set('view', slug === 'request-evidence' ? 'messages' : slug)
+    return <Navigate to={casePath + '/' + section + '?' + query.toString() + location.hash} state={location.state} replace />
+  }
+  if (!sections.some(([name]) => name === section)) return <Navigate to={casePath} replace />
 
-  const sections = role === 'citizen' ? citizenSections : advocateSections
-  const selected = sections.find(([slug]) => slug === section)
-  const contextual = [
-    ['draft', 'Draft a document'],
-    ['request-evidence', 'Request evidence'],
-    ['messages', 'Message citizen'],
-  ]
-  const action = role === 'advocate' ? contextual.find(([slug]) => slug === section) : undefined
-  if (!selected && !action) return <Navigate to={casePath} replace />
+  const tabs = <nav ref={tabBar} className="case-tabs" aria-label="Case workspace">
+    {sections.map(([name, label]) => <NavLink key={name} end to={name === 'overview' ? casePath : casePath + '/' + name}>{label}</NavLink>)}
+  </nav>
+  if (citizen && section === 'overview') return <CitizenOverview caseId={id}>{saved && <Feedback>{saved}</Feedback>}{tabs}</CitizenOverview>
   return <>
     <Breadcrumb to={list} label={listLabel} current={data.title} />
     <PageHeading title={data.title} description={data.category}>
-      <div className="heading-actions"><CaseStatusBadge status={data.status} />{data.can_edit && <Link className="button button-outline" to={casePath + '/edit'}><Pencil size={16} aria-hidden="true" /> Edit case</Link>}</div>
+      {citizen && <Link className="button button-outline button-small" to={casePath + '/case-updates?view=share'}>Connect with Advocate</Link>}
+      {!citizen && <div className="heading-actions"><CaseStatusBadge status={data.status} />{data.can_edit && <Link className="button button-outline" to={casePath + '/edit'}><Pencil size={16} aria-hidden="true" /> Edit case</Link>}</div>}
     </PageHeading>
     {saved && <Feedback>{saved}</Feedback>}
-    <nav ref={tabBar} className="case-tabs" aria-label="Case workspace">
-      {sections.map(([slug, label]) => <NavLink key={slug} end to={slug === 'overview' ? casePath : casePath + '/' + slug}>{label}</NavLink>)}
-    </nav>
-    {section === 'overview' && <><div className="case-overview">
-      <section className="panel detail-panel"><h2>Case description</h2>
-        <p className="description-text">{data.description || 'The case description is empty.'}</p>
-      </section>
-      <section className="panel detail-panel"><h2>Case details</h2><dl className="detail-list">
-        <div><dt>Category</dt><dd>{data.category}</dd></div>
-        <div><dt>Created</dt><dd>{formatDate(data.created_at)}</dd></div>
-        <div><dt>Last updated</dt><dd>{formatDate(data.updated_at)}</dd></div>
-        {!data.can_edit && <div><dt>Access</dt><dd>View only</dd></div>}
-      </dl></section>
-    </div>{role === 'advocate' && <div className="workspace-editor"><AdvocateAnalysis caseId={id} section="overview" /></div>}</>}
-    {section === 'documents' && <DocumentWorkspace caseId={id} role={role} canEdit={data.can_edit} />}
-    {role === 'citizen' && (section === 'interview' || section === 'evidence' || section === 'roadmap') &&
-      <IntelligenceWorkspace key={section} caseId={id} section={section} />}
-    {role === 'advocate' && (section === 'mind-map' || section === 'timeline' || section === 'contradictions' || section === 'matrix') &&
-      <AdvocateAnalysis key={section} caseId={id} section={section} />}
-    {section === 'notes' && role === 'advocate' && <PrivateNotes caseId={id} />}
-    {section === 'share' && role === 'citizen' && <SharePanel caseId={id} />}
-    {(section === 'draft' || section === 'complaints') && <DraftStudio caseId={id} role={role} />}
-    {(section === 'messages' || section === 'request-evidence') &&
-      <CollaborationPanel key={section} caseId={id} role={role} area={section === 'messages' ? 'messages' : 'requests'} />}
-    {role === 'advocate' && <div className="context-actions" aria-label="Case actions"><span>Case actions</span>{contextual.map(([slug, label]) => <NavLink end key={slug} to={casePath + '/' + slug} className="button button-outline button-small">{label}</NavLink>)}</div>}
-    {section === 'overview' && data.can_edit && <div className="delete-area"><button type="button" className="button button-outline button-danger-text" onClick={() => { setDeleteError(''); setDeleting(true) }}><Trash2 size={16} aria-hidden="true" />Delete case</button></div>}
-    <ActionDialog open={deleting} title="Delete this case?" confirmLabel="Delete case" busy={busy} error={deleteError} danger onClose={() => setDeleting(false)} onConfirm={remove}>This will permanently remove “{data.title}” from your workspace.</ActionDialog>
+    {tabs}
+    {views && views.length > 1 && <nav className="case-subnav" aria-label="Section tools">{views.map(([name, label]) =>
+      <Link key={name} className="button button-outline button-small" aria-current={name === view ? 'page' : undefined}
+        to={casePath + '/' + section + '?view=' + name}>{label}</Link>)}</nav>}
+    {!citizen && section === 'overview' && <ProfessionalOverview caseId={id} />}
+    {view === 'documents' && (citizen ? <CitizenDocuments caseId={id} /> : <ProfessionalDocuments caseId={id} canEdit={data.can_edit} />)}
+    {citizen && view === 'interview' && <CitizenPreparation caseId={id} />}
+    {citizen && view === 'evidence' && <CitizenEvidence caseId={id} />}
+    {citizen && view === 'roadmap' && <CitizenResolution caseId={id} />}
+    {!citizen && (section === 'mind-map' || section === 'evidence-analysis' || (section === 'investigation' && view !== 'notes')) &&
+      <AdvocateInquiry key={section} caseId={id} section={section} />}
+    {view === 'notes' && !citizen && <PrivateNotes caseId={id} />}
+    {view === 'share' && citizen && <SharePanel caseId={id} />}
+    {citizen && view === 'complaints' && <CitizenDrafts caseId={id} />}
+    {citizen && view === 'updates' && <CitizenUpdates caseId={id} />}
+    {!citizen && view === 'draft' && <AdvocateStudio caseId={id} />}
+    {view === 'messages' && <CollaborationPanel caseId={id} role={role} />}
+    {!citizen && section === 'case-updates' && <><InquiryChanges caseId={id} /><StudioChanges caseId={id} /><ProfessionalChanges caseId={id} /></>}
+    {!citizen && view === 'overview' && <div className="context-actions" aria-label="Case actions">
+      <Link to={casePath + '/reports-drafts'} className="button button-outline button-small">Draft a document</Link>
+      <Link to={casePath + '/case-updates?view=messages'} className="button button-outline button-small">Open case conversation</Link>
+    </div>}
   </>
 }
 

@@ -6,7 +6,8 @@ from sqlalchemy import delete, update
 
 from ..access import access_for, accessible_cases, find_case
 from ..documents.storage import drain_deletions, queue_case_files
-from ..models import Case, User
+from ..models import Case, ConnectionRequest, User
+from ..models.workspace import ShareAccess
 from ..schemas import CaseCreate, CaseRead, CaseUpdate
 from ..security import Database, audit, case_user
 
@@ -15,8 +16,12 @@ CaseUser = Annotated[User, Depends(case_user)]
 
 
 def case_view(case: Case, user: User, db: Database) -> CaseRead:
+    access = access_for(db, case, user)
+    grant = db.get(ShareAccess, (case.id, user.id)) if not access.owner else None
+    shared = db.get(ConnectionRequest, grant.invitation_id) if grant else None
     return CaseRead(
-        id=case.id, title=case.title, category=case.category, description=case.description if access_for(db, case, user).description else "",
+        id=case.id, title=shared.title if shared else case.title, category=shared.category if shared else case.category,
+        description=case.description if access.description else "",
         status=case.status, created_at=case.created_at, updated_at=case.updated_at,
         can_edit=case.owner_id == user.id,
     )

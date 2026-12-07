@@ -4,6 +4,7 @@ import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, readableError } from '../api'
 import type { PortalRole } from '../api'
+import { CitizenDocuments } from '../preparation/documents'
 import { useResource } from '../resources'
 import { ActionDialog, EmptyState, Feedback, PageHeading, ResourceState } from '../ui'
 import { evidenceKinds, phase2 } from './api'
@@ -170,7 +171,7 @@ export function DocumentDecoder() {
       <div className="panel detail-panel form-stack phase-panel">
         <label>Choose a case<select value={active.id} onChange={(event) => setSelected(event.target.value)}>{owned.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
       </div>
-      <DocumentWorkspace key={active.id} caseId={active.id} role="citizen" canEdit />
+      <CitizenDocuments key={active.id} caseId={active.id} />
     </> : <div className="panel"><EmptyState icon={FileText} title="Create a case first" description="Add documents inside a case to use the decoder." /></div>}
   </>
 }

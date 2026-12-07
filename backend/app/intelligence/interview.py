@@ -47,9 +47,19 @@ def classify(description: str, turns: list[Turn]) -> Scope:
 
 
 def missing_questions(description: str, turns: list[Turn], scope: Scope) -> list[Question]:
-    if scope in ("unsupported", "urgent"):
+    if scope == "urgent":
         return []
     answered = {turn.key for turn in turns}
+    if scope == "unsupported":
+        from .matter import CONSUMER_QUESTIONS, identify_matter
+
+        questions = CONSUMER_QUESTIONS if identify_matter(description).key in ("warranty", "consumer") else (
+            Question(key="matter", text="What happened first, and who was involved?"),
+            Question(key="outcome", text="What specific outcome do you want?"),
+        )
+        return [question for question in questions if question.key not in answered and (
+            question.key != "outcome" or not re.search(r"\b(?:i|we)\s+(?:want|seek|request)\b", description, re.I)
+        )]
     text = " ".join(messages(description, turns).values())
     needed = {
         "matter": not (RENTAL.search(text) and DEPOSIT.search(text)),

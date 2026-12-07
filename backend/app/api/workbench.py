@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import Field
 from typing import Literal
 
-from ..access import begin_write, find_case
+from ..access import access_for, begin_write, find_case
 from ..intelligence.provider import GenerationUnavailable, analysis_lock
 from ..models import Role, User
 from ..models.workspace import WorkbenchReview
@@ -46,6 +46,8 @@ def view(case_id: UUID, user: CaseUser, db: Database, request: Request) -> Workb
 def assist(case_id: UUID, user: CaseUser, db: Database, request: Request) -> Workbench:
     advocate_only(user)
     with analysis_lock("workbench:" + str(case_id)):
+        if not access_for(db, find_case(case_id, user, db), user).evidence:
+            raise HTTPException(403, "Evidence analysis is outside the current sharing permissions.")
         cache, value = state(db, case_id, user, request)
         if cache.assistance:
             return value

@@ -1,0 +1,28 @@
+.citizen-evidence section, .evidence-rows > li[id] { scroll-margin-top: 18px; }
+.evidence-section-links { display: flex; gap: 8px 16px; flex-wrap: wrap; font-size: .85rem; }
+.citizen-evidence section > h2, .evidence-heading > h2 { margin-bottom: 6px; }
+.evidence-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; }
+.evidence-heading select { width: auto; }
+.evidence-counts { display: grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); margin: 14px 0; gap: 10px; }
+.evidence-counts > div { border-top: 1px solid var(--line); padding: 7px 0; }
+.evidence-counts dt { font-size: .8rem; color: var(--muted); }
+.evidence-counts dd { font-size: 1.2rem; font-weight: 650; }
+.evidence-rows > li, .evidence-links > li { border-top: 1px solid var(--line); padding: 11px 0; display: grid; gap: 5px; }
+.evidence-status { font-size: .75rem; color: #445443; font-weight: 650; }
+.evidence-status.supported { color: #2c5b36; }
+.evidence-status.conflicting { color: #7d3931; }
+.evidence-status.needs_clarification { color: #755327; }
+.evidence-details { display: grid; gap: 6px; padding: 10px 0 0 10px; border-inline-start: 2px solid var(--line); }
+.citizen-evidence summary { color: var(--green); cursor: pointer; font-size: .87rem; }
+.evidence-review { max-width: 590px; }
+.evidence-compare { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.evidence-compare > div { padding: 9px; background: #f5f7f1; border-radius: 5px; }
+.evidence-compare h3, .evidence-details h3 { font-weight: 650; font-size: .83rem; }
+.evidence-timeline { margin: 10px 0 10px 4px; padding-left: 13px; border-inline-start: 2px solid var(--line); display: grid; gap: 12px; }
+.evidence-timeline > li { position: relative; display: grid; gap: 4px; }
+.evidence-timeline > li::before { position: absolute; content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--green); left: -18px; top: .56em; }
+.evidence-continue { display: grid; justify-items: start; gap: 7px; margin-top: 13px; }
+.citizen-evidence :is(.evidence-rows,.evidence-timeline) { overflow-wrap: anywhere; }
+@media (max-width: 580px) {
+  .evidence-compare { grid-template-columns: minmax(0, 1fr); }
+}

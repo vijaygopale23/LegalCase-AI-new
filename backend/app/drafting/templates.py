@@ -1,4 +1,6 @@
 from ..workbench.types import Workbench
+from ..workbench.inquiry_types import Inquiry
+from .professional_context import render_investigation
 
 CITIZEN_TYPES = {
     "complaint": "Formal complaint letter",
@@ -26,8 +28,14 @@ PURPOSE = {
 }
 
 
-def build_draft(kind: str, case_title: str, details: Workbench) -> tuple[str, str]:
+def build_draft(kind: str, case_title: str, details: Workbench | None, preferred_request: str = "",
+                professional: Inquiry | None = None) -> tuple[str, str]:
     title = (CITIZEN_TYPES | ADVOCATE_TYPES)[kind]
+    if professional is not None:
+        return title, "\n".join(("Prepared by  [insert name]", "Date  [insert date]",
+                                 "Matter  " + professional.title, "", render_investigation(professional)))
+    if details is None:
+        raise ValueError("Draft generation requires case material.")
     letter = kind in ("complaint", "refund_request", "grievance", "notice", "reply")
     lines = ["Date  [insert date]", "From  [insert name and correspondence address]"] if letter else [
         "Prepared by  [insert name]", "Date  [insert date]",
@@ -72,7 +80,7 @@ def build_draft(kind: str, case_title: str, details: Workbench) -> tuple[str, st
         lines.append(f"{item.act}, section {item.section}, PDF page {item.page}. {item.pdf_url}#page={item.page}")
     if not seen:
         lines.append("[Add applicable law after review. Current corpus coverage is insufficient.]")
-    lines += ["", "Proposed next step", "[Insert the specific request, follow-up date, or next review.]"]
+    lines += ["", "Proposed next step", preferred_request or "[Insert the specific request, follow-up date, or next review.]"]
     if letter:
         lines += ["", "Yours faithfully,", "", "[Name and signature]"]
     return title, "\n".join(lines)

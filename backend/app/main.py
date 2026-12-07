@@ -3,14 +3,16 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from .api import admin, auth, cases, documents, drafts, intelligence, research, sharing, workbench
+from .api import account_settings, admin, advocate_research, advocate_studio, auth, cases, citizen_documents, connections, documents, drafts, intelligence, investigation, legal_aid, preparation, professional, research, resolution, sharing, workbench
 from .config import Settings, load_settings
 from .db import make_engine
 from .documents.storage import drain_deletions
 from .intelligence.provider import Gemini
+from .intelligence.case_diff import mutation, track
 from .legal.retrieval import PublicRetrieval
 from .migrations import migrate
 from .security import Database
@@ -53,7 +55,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("X-LegalCase-Request") != "1":
             response = JSONResponse({"detail": "Missing application request header."}, 403)
         else:
+            change = mutation(request)
+            if change:
+                await run_in_threadpool(track, request, *change, before=True)
             response = await call_next(request)
+            if change and 200 <= response.status_code < 300:
+                await run_in_threadpool(track, request, *change)
+                if change[1] in ("Evidence uploaded", "Evidence removed", "Document extraction retried", "Case details changed"):
+                    await run_in_threadpool(professional.track_professional, request, change[0])
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
@@ -70,6 +79,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         db.execute(text("SELECT 1"))
         return {"status": "ok"}
 
-    for router in (auth.router, cases.router, admin.router, documents.router, intelligence.router, sharing.router, workbench.router, research.router, drafts.router):
+    for router in (auth.router, cases.router, admin.router, documents.router, intelligence.router, preparation.router, investigation.router, resolution.router,
+                   sharing.router, workbench.router, research.router, drafts.router, citizen_documents.router, legal_aid.router,
+                   connections.router, professional.router, advocate_research.router, advocate_studio.router, account_settings.router):
         app.include_router(router, prefix="/api")
     return app

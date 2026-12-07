@@ -1,24 +1,31 @@
 import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AdminVerification } from './admin'
 import { AuthPage } from './auth-page'
-import { CaseRoute, CasesIndex, NewCase } from './cases'
-import { Dashboard } from './dashboard'
+import { CaseRoute, CasesIndex } from './cases'
+import { AdvocateCases, AdvocateDashboard, AdvocateNewCase } from './professional/entry'
+import { CitizenCases, CitizenDashboard, CitizenNewCase, MyAdvocate } from './citizen'
 import { AssistantPage } from './phase2/assistant'
 import { DocumentDecoder } from './phase2/documents'
-import { LegalAid } from './phase2/legal-aid'
-import { PortalLayout, Profile } from './portal'
+import { LegalAidChat } from './legal-aid/chat'
+import { PortalLayout } from './portal'
+import { SettingsPage } from './settings'
 import { PublicHome } from './public'
 import { Protected, SessionProvider } from './session'
 import { NotFound } from './ui'
-import { DraftStudio } from './workbench/drafting'
-import { LegalResearch } from './workbench/research'
+import { AdvocateStudio } from './professional/advocate-studio'
+import { AdvocateResearch } from './professional/research-chat'
 import './styles.css'
 import './workbench/styles.css'
 import './phase2/styles.css'
 
 const portals = ['citizen', 'advocate'] as const
+
+function RouteAlias({ to }: { to: string }) {
+  const { search, hash } = useLocation()
+  return <Navigate to={to + search + hash} replace />
+}
 
 function AppRoutes() {
   const { pathname, hash } = useLocation()
@@ -35,21 +42,24 @@ function AppRoutes() {
       <Route path="register" element={<AuthPage key={role + '-register'} role={role} mode="register" />} />
       <Route element={<Protected role={role} />}>
         <Route element={<PortalLayout key={role} role={role} />}>
-          <Route index element={<Dashboard role={role} />} />
-          <Route path="cases" element={<CasesIndex key={role + '-cases'} role={role} />} />
-          <Route path="cases/new" element={<NewCase role={role} />} />
+          <Route index element={role === 'citizen' ? <CitizenDashboard /> : <AdvocateDashboard />} />
+          <Route path="cases" element={role === 'citizen' ? <CitizenCases /> : <AdvocateCases />} />
+          <Route path="cases/new" element={role === 'citizen' ? <CitizenNewCase /> : <AdvocateNewCase />} />
           <Route path="cases/:caseId" element={<CaseRoute role={role} />} />
           <Route path="cases/:caseId/edit" element={<CaseRoute role={role} edit />} />
           <Route path="cases/:caseId/:section" element={<CaseRoute role={role} />} />
-          <Route path="profile" element={<Profile role={role} />} />
-          {role === 'advocate' && <Route path="shared" element={<CasesIndex key="advocate-shared" role={role} shared />} />}
+          <Route path="settings" element={<SettingsPage role={role} />} />
+          <Route path="profile" element={<RouteAlias to={'/' + role + '/settings'} />} />
           {role === 'citizen' ? <>
             <Route path="assistant" element={<AssistantPage />} />
             <Route path="decoder" element={<DocumentDecoder />} />
-            <Route path="legal-aid" element={<LegalAid />} />
+            <Route path="legal-aid" element={<LegalAidChat />} />
+            <Route path="my-advocate" element={<MyAdvocate />} />
           </> : <>
-            <Route path="research" element={<LegalResearch />} />
-            <Route path="drafting" element={<DraftStudio role="advocate" />} />
+            <Route path="client-requests" element={<CasesIndex key="advocate-shared" role={role} shared />} />
+            <Route path="shared" element={<RouteAlias to="/advocate/client-requests" />} />
+            <Route path="research" element={<AdvocateResearch />} />
+            <Route path="drafting" element={<AdvocateStudio />} />
           </>}
         </Route>
       </Route>

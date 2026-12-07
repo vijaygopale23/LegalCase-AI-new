@@ -1,0 +1,24 @@
+.aid-layout { display: grid; grid-template-columns: minmax(13rem, 1fr) minmax(0, 3fr); gap: 14px; align-items: start; }
+.aid-history, .aid-main { padding: clamp(12px, 2vw, 22px); }
+.aid-history, .aid-history label, .aid-chat, .aid-composer { display: grid; gap: 12px; }
+.aid-history li { display: grid; gap: 4px; justify-items: start; border-top: 1px solid var(--line); padding: 8px 0; overflow-wrap: anywhere; }
+.aid-history [aria-current] { font-weight: 700; }
+.aid-chat-header { padding-bottom: 10px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.aid-chat-header h2, .aid-main h3 { font-weight: 650; }
+.aid-language select { display: block; }
+.aid-suggestions { display: grid; justify-items: start; gap: 8px; }
+.aid-suggestions button { text-align: left; }
+.aid-transcript { display: grid; gap: 14px; overflow-wrap: anywhere; min-height: 140px; }
+.aid-question, .aid-text { white-space: pre-wrap; }
+.aid-question { margin: 8px 0 10px auto; padding: 8px 12px; background: #edf3ee; max-width: min(85%, 65ch); border-radius: 8px; }
+.aid-reply { display: grid; gap: 8px; max-width: 75ch; }
+.aid-reply > div:first-of-type { display: grid; gap: 7px; }
+.aid-ordered, .aid-list { padding-inline-start: 24px; }
+.aid-ordered { list-style: decimal; }
+.aid-list { list-style: disc; }
+.aid-citations { display: grid; gap: 8px; margin-block: 8px; }
+.aid-citations blockquote { margin: 3px 0; border-inline-start: 2px solid var(--line); padding-inline-start: 8px; }
+.aid-urgent, .aid-review { padding: 10px; border: 1px solid var(--line); }
+.aid-table { overflow-x: auto; }
+.aid-table td, .aid-table th { padding: 5px; border: 1px solid var(--line); text-align: left; }
+@media (max-width: 720px) { .aid-layout { grid-template-columns: minmax(0, 1fr); } .aid-history ul { max-height: 10rem; overflow: auto; } }

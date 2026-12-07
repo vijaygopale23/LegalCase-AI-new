@@ -1,0 +1,1140 @@
+{
+  "corpus_sha256": "83340c2459114ad9088baa59ded834e5192cbac759d1e72377b0137622004681",
+  "mode": "hybrid_numpy",
+  "passages": 127,
+  "retrieval": [
+    {
+      "query": "When should a Maharashtra letting or leave and license agreement be registered in writing?",
+      "method": "BM25",
+      "expected": [
+        "mh-rent:55"
+      ],
+      "ranked": [
+        "mh-rent:55",
+        "sci-maruti:reasoning",
+        "consumer-act:2"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 0.774
+    },
+    {
+      "query": "When should a Maharashtra letting or leave and license agreement be registered in writing?",
+      "method": "MiniLM",
+      "expected": [
+        "mh-rent:55"
+      ],
+      "ranked": [
+        "mh-rent:55",
+        "mh-rent:29",
+        "mh-rent:56",
+        "mh-rent:33",
+        "mh-rent:31"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 6.874
+    },
+    {
+      "query": "When should a Maharashtra letting or leave and license agreement be registered in writing?",
+      "method": "RRF",
+      "expected": [
+        "mh-rent:55"
+      ],
+      "ranked": [
+        "mh-rent:55",
+        "mh-rent:29",
+        "sci-maruti:reasoning",
+        "mh-rent:56",
+        "consumer-act:2"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 7.687
+    },
+    {
+      "query": "Must the landlord give a written receipt when receiving payment from a tenant?",
+      "method": "BM25",
+      "expected": [
+        "mh-rent:31"
+      ],
+      "ranked": [
+        "mh-rent:31",
+        "mh-rent:55",
+        "mh-rent:56",
+        "mh-rent:29",
+        "consumer-act:37"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 0.553
+    },
+    {
+      "query": "Must the landlord give a written receipt when receiving payment from a tenant?",
+      "method": "MiniLM",
+      "expected": [
+        "mh-rent:31"
+      ],
+      "ranked": [
+        "mh-rent:31",
+        "mh-rent:56",
+        "consumer-act:35",
+        "consumer-act:2",
+        "mh-rent:29"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 7.528
+    },
+    {
+      "query": "Must the landlord give a written receipt when receiving payment from a tenant?",
+      "method": "RRF",
+      "expected": [
+        "mh-rent:31"
+      ],
+      "ranked": [
+        "mh-rent:31",
+        "mh-rent:56",
+        "mh-rent:55",
+        "mh-rent:29",
+        "consumer-act:35"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 8.116
+    },
+    {
+      "query": "Which local court hears a Maharashtra landlord tenant rent or possession case?",
+      "method": "BM25",
+      "expected": [
+        "mh-rent:33"
+      ],
+      "ranked": [
+        "mh-rent:33",
+        "mh-rent:29",
+        "mh-rent:56",
+        "mh-rent:55",
+        "mh-rent:31"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 0.672
+    },
+    {
+      "query": "Which local court hears a Maharashtra landlord tenant rent or possession case?",
+      "method": "MiniLM",
+      "expected": [
+        "mh-rent:33"
+      ],
+      "ranked": [
+        "mh-rent:33",
+        "mh-rent:56",
+        "mh-rent:29",
+        "mh-rent:55",
+        "mh-rent:31"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 5.215
+    },
+    {
+      "query": "Which local court hears a Maharashtra landlord tenant rent or possession case?",
+      "method": "RRF",
+      "expected": [
+        "mh-rent:33"
+      ],
+      "ranked": [
+        "mh-rent:33",
+        "mh-rent:56",
+        "mh-rent:29",
+        "mh-rent:55",
+        "mh-rent:31"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 5.914
+    },
+    {
+      "query": "Can a Maharashtra landlord discontinue a tenant's essential water or electricity service?",
+      "method": "BM25",
+      "expected": [
+        "mh-rent:29"
+      ],
+      "ranked": [
+        "mh-rent:29",
+        "mh-rent:56",
+        "mh-rent:55",
+        "mh-rent:31",
+        "mh-rent:33"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 0.504
+    },
+    {
+      "query": "Can a Maharashtra landlord discontinue a tenant's essential water or electricity service?",
+      "method": "MiniLM",
+      "expected": [
+        "mh-rent:29"
+      ],
+      "ranked": [
+        "mh-rent:29",
+        "mh-rent:55",
+        "mh-rent:56",
+        "mh-rent:33",
+        "mh-rent:31"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 7.372
+    },
+    {
+      "query": "Can a Maharashtra landlord discontinue a tenant's essential water or electricity service?",
+      "method": "RRF",
+      "expected": [
+        "mh-rent:29"
+      ],
+      "ranked": [
+        "mh-rent:29",
+        "mh-rent:55",
+        "mh-rent:56",
+        "mh-rent:31",
+        "mh-rent:33"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 7.91
+    },
+    {
+      "query": "What amounts can a landlord accept as a premium or deposit under the Maharashtra Rent Control Act?",
+      "method": "BM25",
+      "expected": [
+        "mh-rent:56"
+      ],
+      "ranked": [
+        "mh-rent:56",
+        "mh-rent:31",
+        "mh-rent:29",
+        "mh-rent:55",
+        "mh-rent:33"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 0.685
+    },
+    {
+      "query": "What amounts can a landlord accept as a premium or deposit under the Maharashtra Rent Control Act?",
+      "method": "MiniLM",
+      "expected": [
+        "mh-rent:56"
+      ],
+      "ranked": [
+        "mh-rent:56",
+        "mh-rent:33",
+        "mh-rent:29",
+        "mh-rent:31",
+        "mh-rent:55"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 5.617
+    },
+    {
+      "query": "What amounts can a landlord accept as a premium or deposit under the Maharashtra Rent Control Act?",
+      "method": "RRF",
+      "expected": [
+        "mh-rent:56"
+      ],
+      "ranked": [
+        "mh-rent:56",
+        "mh-rent:31",
+        "mh-rent:33",
+        "mh-rent:29",
+        "mh-rent:55"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 6.342
+    },
+    {
+      "query": "Compensation for loss caused by breach and exclusion of remote damages in Indian contract law",
+      "method": "BM25",
+      "expected": [
+        "contract-court:73"
+      ],
+      "ranked": [
+        "contract-court:73",
+        "consumer-act:2",
+        "consumer-act:39",
+        "sci-yash-raj:reasoning",
+        "consumer-1986:2"
+      ],
+      "missing_labels": [
+        "contract:73"
+      ],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 0.827
+    },
+    {
+      "query": "Compensation for loss caused by breach and exclusion of remote damages in Indian contract law",
+      "method": "MiniLM",
+      "expected": [
+        "contract-court:73"
+      ],
+      "ranked": [
+        "contract-court:73",
+        "consumer-act:39",
+        "sci-maruti:reasoning",
+        "sci-maruti:decision",
+        "consumer-1986:14"
+      ],
+      "missing_labels": [
+        "contract:73"
+      ],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 7.309
+    },
+    {
+      "query": "Compensation for loss caused by breach and exclusion of remote damages in Indian contract law",
+      "method": "RRF",
+      "expected": [
+        "contract-court:73"
+      ],
+      "ranked": [
+        "contract-court:73",
+        "consumer-act:39",
+        "consumer-1986:14",
+        "consumer-act:2",
+        "sci-maruti:reasoning"
+      ],
+      "missing_labels": [
+        "contract:73"
+      ],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 8.201
+    },
+    {
+      "query": "Defective goods and deficiency in service definitions in the Consumer Protection Act 2019",
+      "method": "BM25",
+      "expected": [
+        "consumer-act:2"
+      ],
+      "ranked": [
+        "consumer-act:2",
+        "consumer-act:39",
+        "consumer-1986:2",
+        "consumer-act:35",
+        "sci-yash-raj:background"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 0.99
+    },
+    {
+      "query": "Defective goods and deficiency in service definitions in the Consumer Protection Act 2019",
+      "method": "MiniLM",
+      "expected": [
+        "consumer-act:2"
+      ],
+      "ranked": [
+        "consumer-act:2",
+        "consumer-act:39",
+        "consumer-1986:2"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 7.13
+    },
+    {
+      "query": "Defective goods and deficiency in service definitions in the Consumer Protection Act 2019",
+      "method": "RRF",
+      "expected": [
+        "consumer-act:2"
+      ],
+      "ranked": [
+        "consumer-act:2",
+        "consumer-act:39",
+        "consumer-1986:2",
+        "consumer-act:35",
+        "sci-yash-raj:background"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 8.141
+    },
+    {
+      "query": "Consumer commission replacement, repair or refund where a product defect is found",
+      "method": "BM25",
+      "expected": [
+        "consumer-act:39"
+      ],
+      "ranked": [
+        "sci-maruti:reasoning",
+        "sci-maruti:background",
+        "consumer-act:39",
+        "consumer-act:2",
+        "consumer-1986:2"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 0.3333333333333333,
+      "ndcg": 0.5,
+      "ms": 0.687
+    },
+    {
+      "query": "Consumer commission replacement, repair or refund where a product defect is found",
+      "method": "MiniLM",
+      "expected": [
+        "consumer-act:39"
+      ],
+      "ranked": [
+        "consumer-act:39",
+        "consumer-1986:14",
+        "sci-maruti:reasoning",
+        "consumer-act:2",
+        "mh-consumer-preparation:verification"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 6.005
+    },
+    {
+      "query": "Consumer commission replacement, repair or refund where a product defect is found",
+      "method": "RRF",
+      "expected": [
+        "consumer-act:39"
+      ],
+      "ranked": [
+        "sci-maruti:reasoning",
+        "consumer-act:39",
+        "consumer-act:2",
+        "consumer-1986:2",
+        "consumer-1986:14"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 0.5,
+      "ndcg": 0.6309297535714575,
+      "ms": 6.738
+    },
+    {
+      "query": "District Commission territorial jurisdiction where complainant resides or works in India",
+      "method": "BM25",
+      "expected": [
+        "consumer-act:34"
+      ],
+      "ranked": [
+        "consumer-act:34",
+        "consumer-1986:11",
+        "consumer-jurisdiction:3",
+        "consumer-jurisdiction:5",
+        "consumer-jurisdiction:4"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 0.85
+    },
+    {
+      "query": "District Commission territorial jurisdiction where complainant resides or works in India",
+      "method": "MiniLM",
+      "expected": [
+        "consumer-act:34"
+      ],
+      "ranked": [
+        "consumer-act:34",
+        "consumer-jurisdiction:3",
+        "consumer-1986:11",
+        "consumer-jurisdiction:4",
+        "consumer-jurisdiction:5"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 5.664
+    },
+    {
+      "query": "District Commission territorial jurisdiction where complainant resides or works in India",
+      "method": "RRF",
+      "expected": [
+        "consumer-act:34"
+      ],
+      "ranked": [
+        "consumer-act:34",
+        "consumer-jurisdiction:3",
+        "consumer-1986:11",
+        "consumer-jurisdiction:4",
+        "consumer-jurisdiction:5"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 6.544
+    },
+    {
+      "query": "How do I submit an electronic consumer complaint and upload annexures?",
+      "method": "BM25",
+      "expected": [
+        "consumer-act:35",
+        "consumer-filing:filing"
+      ],
+      "ranked": [
+        "consumer-filing:filing",
+        "consumer-act:35",
+        "consumer-act:2",
+        "mh-consumer-preparation:verification",
+        "mh-consumer-preparation:paper"
+      ],
+      "missing_labels": [],
+      "precision": 0.4,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 0.574
+    },
+    {
+      "query": "How do I submit an electronic consumer complaint and upload annexures?",
+      "method": "MiniLM",
+      "expected": [
+        "consumer-act:35",
+        "consumer-filing:filing"
+      ],
+      "ranked": [
+        "consumer-filing:filing",
+        "consumer-act:35",
+        "mh-consumer-preparation:verification",
+        "consumer-1986:12",
+        "consumer-act:37"
+      ],
+      "missing_labels": [],
+      "precision": 0.4,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 6.479
+    },
+    {
+      "query": "How do I submit an electronic consumer complaint and upload annexures?",
+      "method": "RRF",
+      "expected": [
+        "consumer-act:35",
+        "consumer-filing:filing"
+      ],
+      "ranked": [
+        "consumer-filing:filing",
+        "consumer-act:35",
+        "mh-consumer-preparation:verification",
+        "consumer-act:2",
+        "consumer-1986:12"
+      ],
+      "missing_labels": [],
+      "precision": 0.4,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 7.095
+    },
+    {
+      "query": "Indian consumer limitation two years from accrual of the cause of action and condonation of delay under the current Act",
+      "method": "BM25",
+      "expected": [
+        "consumer-act:69"
+      ],
+      "ranked": [
+        "consumer-1986:24A",
+        "consumer-act:69",
+        "consumer-1986:11",
+        "consumer-act:34",
+        "consumer-fees:7(2)"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 0.5,
+      "ndcg": 0.6309297535714575,
+      "ms": 0.893
+    },
+    {
+      "query": "Indian consumer limitation two years from accrual of the cause of action and condonation of delay under the current Act",
+      "method": "MiniLM",
+      "expected": [
+        "consumer-act:69"
+      ],
+      "ranked": [
+        "consumer-1986:24A",
+        "consumer-act:69",
+        "consumer-jurisdiction:5",
+        "consumer-act:2",
+        "consumer-act:34"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 0.5,
+      "ndcg": 0.6309297535714575,
+      "ms": 8.314
+    },
+    {
+      "query": "Indian consumer limitation two years from accrual of the cause of action and condonation of delay under the current Act",
+      "method": "RRF",
+      "expected": [
+        "consumer-act:69"
+      ],
+      "ranked": [
+        "consumer-1986:24A",
+        "consumer-act:69",
+        "consumer-act:34",
+        "consumer-jurisdiction:5",
+        "consumer-jurisdiction:4"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 0.5,
+      "ndcg": 0.6309297535714575,
+      "ms": 9.24
+    },
+    {
+      "query": "Historical Consumer Protection Act 1986 deadline District Forum limitation 24A",
+      "method": "BM25",
+      "expected": [
+        "consumer-1986:24A"
+      ],
+      "ranked": [
+        "consumer-1986:24A",
+        "consumer-1986:14",
+        "consumer-1986:11",
+        "consumer-1986:12",
+        "consumer-1986:2"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 1.034
+    },
+    {
+      "query": "Historical Consumer Protection Act 1986 deadline District Forum limitation 24A",
+      "method": "MiniLM",
+      "expected": [
+        "consumer-1986:24A"
+      ],
+      "ranked": [
+        "consumer-1986:24A",
+        "consumer-1986:11",
+        "consumer-1986:12",
+        "consumer-1986:14",
+        "consumer-1986:2"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 6.418
+    },
+    {
+      "query": "Historical Consumer Protection Act 1986 deadline District Forum limitation 24A",
+      "method": "RRF",
+      "expected": [
+        "consumer-1986:24A"
+      ],
+      "ranked": [
+        "consumer-1986:24A",
+        "consumer-1986:11",
+        "consumer-1986:14",
+        "consumer-1986:12",
+        "consumer-1986:2"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 7.495
+    },
+    {
+      "query": "Maruti Susheel Kumar warranty defective part replacement judicial reasoning",
+      "method": "BM25",
+      "expected": [
+        "sci-maruti:reasoning"
+      ],
+      "ranked": [
+        "sci-maruti:reasoning",
+        "sci-maruti:background",
+        "sci-maruti:decision"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 0.633
+    },
+    {
+      "query": "Maruti Susheel Kumar warranty defective part replacement judicial reasoning",
+      "method": "MiniLM",
+      "expected": [
+        "sci-maruti:reasoning"
+      ],
+      "ranked": [
+        "sci-maruti:reasoning",
+        "sci-maruti:background",
+        "sci-maruti:decision"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 7.067
+    },
+    {
+      "query": "Maruti Susheel Kumar warranty defective part replacement judicial reasoning",
+      "method": "RRF",
+      "expected": [
+        "sci-maruti:reasoning"
+      ],
+      "ranked": [
+        "sci-maruti:reasoning",
+        "sci-maruti:background",
+        "sci-maruti:decision"
+      ],
+      "missing_labels": [],
+      "precision": 0.2,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "ms": 7.742
+    },
+    {
+      "query": "Yash Raj Films 2024 INSC 328 promotional trailer enforceable offer and unfair trade practice",
+      "method": "BM25",
+      "expected": [
+        "sci-yash-raj:decision",
+        "sci-yash-raj:reasoning"
+      ],
+      "ranked": [
+        "sci-yash-raj:reasoning",
+        "sci-yash-raj:background",
+        "sci-yash-raj:decision"
+      ],
+      "missing_labels": [],
+      "precision": 0.4,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 0.9197207891481876,
+      "ms": 1.345
+    },
+    {
+      "query": "Yash Raj Films 2024 INSC 328 promotional trailer enforceable offer and unfair trade practice",
+      "method": "MiniLM",
+      "expected": [
+        "sci-yash-raj:decision",
+        "sci-yash-raj:reasoning"
+      ],
+      "ranked": [
+        "sci-yash-raj:reasoning",
+        "sci-yash-raj:background",
+        "sci-yash-raj:decision"
+      ],
+      "missing_labels": [],
+      "precision": 0.4,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 0.9197207891481876,
+      "ms": 10.52
+    },
+    {
+      "query": "Yash Raj Films 2024 INSC 328 promotional trailer enforceable offer and unfair trade practice",
+      "method": "RRF",
+      "expected": [
+        "sci-yash-raj:decision",
+        "sci-yash-raj:reasoning"
+      ],
+      "ranked": [
+        "sci-yash-raj:reasoning",
+        "sci-yash-raj:background",
+        "sci-yash-raj:decision"
+      ],
+      "missing_labels": [],
+      "precision": 0.4,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 0.9197207891481876,
+      "ms": 11.895
+    }
+  ],
+  "comparisons": [
+    {
+      "scenario": "March key handover",
+      "expected": "direct_conflict",
+      "actual": "direct_conflict",
+      "claims": 6,
+      "differences": [
+        "Different date for key handover"
+      ]
+    },
+    {
+      "scenario": "Conflicting deposit receipts",
+      "expected": "direct_conflict",
+      "actual": "direct_conflict",
+      "claims": 2,
+      "differences": [
+        "Different amount for deposit payment"
+      ]
+    },
+    {
+      "scenario": "Payment versus separate instalment",
+      "expected": "compatible_or_unresolved",
+      "actual": "compatible_or_unresolved",
+      "claims": 2,
+      "differences": []
+    },
+    {
+      "scenario": "Move-out and later key return",
+      "expected": "compatible_or_unresolved",
+      "actual": "compatible_or_unresolved",
+      "claims": 5,
+      "differences": []
+    },
+    {
+      "scenario": "Equal amounts with different notation",
+      "expected": "compatible_or_unresolved",
+      "actual": "compatible_or_unresolved",
+      "claims": 2,
+      "differences": []
+    },
+    {
+      "scenario": "Same contract and trigger",
+      "expected": "direct_conflict",
+      "actual": "direct_conflict",
+      "claims": 4,
+      "differences": [
+        "Different obligation window for contractual performance"
+      ]
+    },
+    {
+      "scenario": "Different contract triggers",
+      "expected": "compatible_or_unresolved",
+      "actual": "compatible_or_unresolved",
+      "claims": 4,
+      "differences": []
+    },
+    {
+      "scenario": "Initial exterior and suspected interior",
+      "expected": "unresolved_discrepancy",
+      "actual": "unresolved_discrepancy",
+      "claims": 2,
+      "differences": [
+        "Visible condition and possible physical damage"
+      ]
+    },
+    {
+      "scenario": "Suspicion alone",
+      "expected": "unsupported_allegation",
+      "actual": "unsupported_allegation",
+      "claims": 1,
+      "differences": []
+    },
+    {
+      "scenario": "Uncertain dates",
+      "expected": "compatible_or_unresolved",
+      "actual": "compatible_or_unresolved",
+      "claims": 5,
+      "differences": []
+    }
+  ],
+  "questions": [
+    {
+      "scenario": "Disputed handover with receipt present",
+      "method": "fixed",
+      "top_2": [
+        "agreement",
+        "handover"
+      ],
+      "important_covered": 1,
+      "important": 2,
+      "irrelevant": 0,
+      "repeated": 0,
+      "questions_to_first_priority": 2
+    },
+    {
+      "scenario": "Disputed handover with receipt present",
+      "method": "relevance",
+      "top_2": [
+        "agreement",
+        "handover"
+      ],
+      "important_covered": 1,
+      "important": 2,
+      "irrelevant": 0,
+      "repeated": 0,
+      "questions_to_first_priority": 2
+    },
+    {
+      "scenario": "Disputed handover with receipt present",
+      "method": "multifactor",
+      "top_2": [
+        "handover",
+        "deductions"
+      ],
+      "important_covered": 2,
+      "important": 2,
+      "irrelevant": 0,
+      "repeated": 0,
+      "questions_to_first_priority": 1
+    },
+    {
+      "scenario": "Warranty exclusion and missing diagnosis",
+      "method": "fixed",
+      "top_2": [
+        "warranty_terms",
+        "diagnosis"
+      ],
+      "important_covered": 1,
+      "important": 2,
+      "irrelevant": 0,
+      "repeated": 0,
+      "questions_to_first_priority": 2
+    },
+    {
+      "scenario": "Warranty exclusion and missing diagnosis",
+      "method": "relevance",
+      "top_2": [
+        "warranty_terms",
+        "diagnosis"
+      ],
+      "important_covered": 1,
+      "important": 2,
+      "irrelevant": 0,
+      "repeated": 0,
+      "questions_to_first_priority": 2
+    },
+    {
+      "scenario": "Warranty exclusion and missing diagnosis",
+      "method": "multifactor",
+      "top_2": [
+        "diagnosis",
+        "decision"
+      ],
+      "important_covered": 2,
+      "important": 2,
+      "irrelevant": 0,
+      "repeated": 0,
+      "questions_to_first_priority": 1
+    },
+    {
+      "scenario": "Deposit evidence and itemization",
+      "method": "fixed",
+      "top_2": [
+        "communication",
+        "agreement"
+      ],
+      "important_covered": 0,
+      "important": 2,
+      "irrelevant": 0,
+      "repeated": 0,
+      "questions_to_first_priority": 3
+    },
+    {
+      "scenario": "Deposit evidence and itemization",
+      "method": "relevance",
+      "top_2": [
+        "agreement",
+        "payment"
+      ],
+      "important_covered": 1,
+      "important": 2,
+      "irrelevant": 0,
+      "repeated": 0,
+      "questions_to_first_priority": 2
+    },
+    {
+      "scenario": "Deposit evidence and itemization",
+      "method": "multifactor",
+      "top_2": [
+        "deductions",
+        "payment"
+      ],
+      "important_covered": 2,
+      "important": 2,
+      "irrelevant": 0,
+      "repeated": 0,
+      "questions_to_first_priority": 1
+    },
+    {
+      "scenario": "Known diagnosis and outstanding written decision",
+      "method": "fixed",
+      "top_2": [
+        "warranty_terms",
+        "decision"
+      ],
+      "important_covered": 1,
+      "important": 1,
+      "irrelevant": 0,
+      "repeated": 0,
+      "questions_to_first_priority": 2
+    },
+    {
+      "scenario": "Known diagnosis and outstanding written decision",
+      "method": "relevance",
+      "top_2": [
+        "warranty_terms",
+        "decision"
+      ],
+      "important_covered": 1,
+      "important": 1,
+      "irrelevant": 0,
+      "repeated": 0,
+      "questions_to_first_priority": 2
+    },
+    {
+      "scenario": "Known diagnosis and outstanding written decision",
+      "method": "multifactor",
+      "top_2": [
+        "decision",
+        "warranty_terms"
+      ],
+      "important_covered": 1,
+      "important": 1,
+      "irrelevant": 0,
+      "repeated": 0,
+      "questions_to_first_priority": 1
+    }
+  ],
+  "incremental": [
+    {
+      "scenario": "Unrelated document",
+      "before": 4,
+      "after": 4,
+      "reprocessed": 0,
+      "affected": 0,
+      "reused": 4,
+      "source_cache_hits": 2,
+      "source_scans": 1,
+      "verification_ms": 0.26,
+      "local_model_calls": 0,
+      "provider_calls": 0,
+      "full_ms_median": 0.63,
+      "incremental_ms_median": 0.28,
+      "full_reprocessed": 4,
+      "equal_to_full": true,
+      "missed_affected": 0,
+      "qualified_damage": false
+    },
+    {
+      "scenario": "Handover conflict",
+      "before": 4,
+      "after": 7,
+      "reprocessed": 5,
+      "affected": 5,
+      "reused": 2,
+      "source_cache_hits": 2,
+      "source_scans": 1,
+      "verification_ms": 0.58,
+      "local_model_calls": 0,
+      "provider_calls": 0,
+      "full_ms_median": 0.89,
+      "incremental_ms_median": 0.63,
+      "full_reprocessed": 7,
+      "equal_to_full": true,
+      "missed_affected": 0,
+      "qualified_damage": false
+    },
+    {
+      "scenario": "New technical comparator",
+      "before": 4,
+      "after": 6,
+      "reprocessed": 4,
+      "affected": 4,
+      "reused": 2,
+      "source_cache_hits": 3,
+      "source_scans": 1,
+      "verification_ms": 0.7,
+      "local_model_calls": 0,
+      "provider_calls": 0,
+      "full_ms_median": 1.05,
+      "incremental_ms_median": 0.74,
+      "full_reprocessed": 6,
+      "equal_to_full": true,
+      "missed_affected": 0,
+      "qualified_damage": true
+    }
+  ]
+}

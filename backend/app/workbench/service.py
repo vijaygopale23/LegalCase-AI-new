@@ -71,6 +71,7 @@ def current_state(db: Session, case: Case, user: User, retrieval, settings, *,
         ) if item.reviewed or item.status == "disputed"}
     basis = fingerprint(
         WORKBENCH_VERSION, scope, description, official.version, official.mode, settings.question_weights,
+        access.summary, access.evidence, access.timeline,
         [(item.model_dump(mode="json"), kind) for item, kind in material.sources],
         {key: [item.id for item in items] for key, items in material.documents.items()},
         evidence_states, sorted(material.fictional),
@@ -133,6 +134,14 @@ def current_state(db: Session, case: Case, user: User, retrieval, settings, *,
         claims=claims, events=timeline(claims, conflicts), conflicts=conflicts, gaps=gaps, questions=ranked,
         matrix=matrix, nodes=nodes, edges=edges, legal=citations,
     )
+    if not access.summary:
+        value = value.model_copy(update={"summary": "The citizen has not shared a case summary.", "parties": []})
+    if not access.evidence:
+        value = value.model_copy(update={"claims": [], "conflicts": [], "gaps": [], "questions": [], "matrix": [],
+                                         "nodes": [], "edges": [], "legal": [], "scope": "other", "mode": "local",
+                                         "notice": "Evidence analysis is outside the current sharing permissions."})
+    if not access.timeline:
+        value.events = []
     row.source_key, row.snapshot = key, value.model_dump(mode="json")
     db.flush()
     return row, value
