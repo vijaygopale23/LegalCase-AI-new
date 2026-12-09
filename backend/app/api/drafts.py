@@ -9,6 +9,7 @@ from ..access import access_for, begin_write, find_case
 from ..db import utc_now
 from ..drafting.advocate_studio import context_for, describe, sections_for
 from ..drafting.exports import DOCX_MEDIA, docx_file, pdf_file
+from ..drafting.filing import COMPONENTS, filing_component, working_packet
 from ..drafting.templates import ADVOCATE_TYPES, CITIZEN_TYPES, build_draft
 from ..intelligence.resolution.planning import format_amount
 from ..models.resolution import ResolutionPreference
@@ -188,16 +189,45 @@ def update(draft_id: UUID, payload: DraftEdit, user: CaseUser, db: Database):
     return output(db, item, True)
 
 
+def check_studio_current(db, item, studio, case, user, services):
+    details = studio.details
+    if item.kind != "analysis_report" and details.get("version", 1) < 2:
+        return
+    data = context_for(db, case, user, services, access_for(db, case, user))
+    fields = details["fields"]
+    if details.get("track_case_facts") and data["case_fields"].get("facts"):
+        fields = fields | {"facts": data["case_fields"]["facts"]}
+    sections, sources = sections_for(item.kind, fields, details["annexures"], details["tone"],
+                                     data | {"handoff": details.get("handoff", {})}, describe(item.kind, services),
+                                     omit=details.get("omit_sections", ()))
+    if any(details["generated"].get(section["id"]) != section["text"] for section in sections) or sources != details["sources"]:
+        raise HTTPException(409, "Review the changed investigation sections before approving or exporting this document.")
+
+
+def check_annexures(db, studio, case):
+    details = studio.details
+    ordered = [row["id"] for row in details["annexures"]]
+    available = set(db.scalars(select(Document.id).where(Document.case_id == case.id, Document.id.in_(ordered)))) if ordered else set()
+    has_references = any(row["heading"] in ("Supporting documents", "13. Supporting documents and annexures", "Document inventory", "Annexure index")
+                         for row in details["sections"])
+    if set(ordered) - available or (has_references and details.get("rendered_annexures", ordered) != ordered):
+        raise HTTPException(409, "Remove unavailable annexures and regenerate their references before approving or exporting.")
+
+
 @router.post("/{draft_id}/approve")
-def approve(draft_id: UUID, payload: Approval, user: CaseUser, db: Database):
+def approve(draft_id: UUID, payload: Approval, user: CaseUser, db: Database, request: Request):
     begin_write(db)
     item = authorized(db, draft_id, user)
     previous = history(db, item)
     if not previous or previous[0].number != payload.revision:
         raise HTTPException(409, "Review the current revision before approval.")
+    studio = db.get(StudioDraft, item.id)
+    if studio and item.case_id:
+        case = find_case(item.case_id, user, db)
+        check_annexures(db, studio, case)
+        check_studio_current(db, item, studio, case, user, request.app.state)
     if not previous[0].approved:
         db.add(DraftRevision(draft_id=item.id, number=payload.revision + 1, title=item.title, body=item.body, approved=True))
-        studio = db.get(StudioDraft, item.id)
         if studio:
             review = {"revision": payload.revision + 1, "reviewer": user.name, "at": utc_now().isoformat()}
             studio.details = studio.details | {"review": review, "earlier_reviews": [
@@ -210,25 +240,16 @@ def approve(draft_id: UUID, payload: Approval, user: CaseUser, db: Database):
 
 
 @router.get("/{draft_id}/export/{format}")
-def export(draft_id: UUID, format: Literal["pdf", "docx"], user: CaseUser, db: Database, request: Request, working: bool = False):
+def export(draft_id: UUID, format: Literal["pdf", "docx"], user: CaseUser, db: Database, request: Request, working: bool = False,
+           component: Annotated[str, StringConstraints(max_length=20)] = "", preview: bool = False, revision: int | None = None):
     begin_write(db)
     item = authorized(db, draft_id, user)
     studio = db.get(StudioDraft, item.id)
     if studio and item.case_id:
         case = find_case(item.case_id, user, db)
-        annexures = {row["id"] for row in studio.details["annexures"]}
-        available = set(db.scalars(select(Document.id).where(Document.case_id == case.id, Document.id.in_(annexures))))
-        if annexures - available or any(row["heading"] in ("Supporting documents", "13. Supporting documents and annexures")
-            for row in studio.details["sections"]) and set(studio.details.get("rendered_annexures", annexures)) != annexures:
-            raise HTTPException(409, "Remove unavailable annexures and regenerate their references before exporting.")
-        if item.kind == "analysis_report" and not working:
-            details = studio.details
-            services = request.app.state
-            data = context_for(db, case, user, services, access_for(db, case, user))
-            sections, sources = sections_for(item.kind, details["fields"], details["annexures"], details["tone"],
-                                             data, describe(item.kind, services))
-            if any(details["generated"].get(section["id"]) != section["text"] for section in sections) or sources != details["sources"]:
-                raise HTTPException(409, "Review the changed investigation sections before exporting the current report.")
+        check_annexures(db, studio, case)
+        if not working:
+            check_studio_current(db, item, studio, case, user, request.app.state)
     if db.get(ProfessionalDraftBasis, item.id):
         case = find_case(item.case_id, user, db)
         if case.owner_id != user.id:
@@ -236,15 +257,28 @@ def export(draft_id: UUID, format: Literal["pdf", "docx"], user: CaseUser, db: D
             if db.get(ProfessionalDraftBasis, item.id).revision != latest.revision:
                 raise HTTPException(409, "The shared investigation changed. Generate a current report before exporting.")
     current = output(db, item)
+    if revision is not None and current["revision"] != revision:
+        raise HTTPException(409, "Reload the current saved revision before previewing it.")
     if working and not studio:
         raise HTTPException(422, "Working-draft download is available for Studio documents.")
     if not current["approved"] and not working:
         raise HTTPException(409, "Review and approve the current revision before exporting.")
-    body = ("WORKING DRAFT · For professional review\n\n" if working else "") + item.body
+    title, body = item.title, item.body
+    if component == "packet" and studio and item.kind == "consumer_complaint" and working and format == "pdf":
+        return Response(working_packet(studio.details, body, request.app.state.settings.draft_font_path), media_type="application/pdf",
+                        headers={"Content-Disposition": 'attachment; filename="legalcase-ai-working-filing-packet.pdf"'})
+    if component:
+        if not studio or item.kind != "consumer_complaint" or component not in COMPONENTS:
+            raise HTTPException(404, "Filing component not found.")
+        title = COMPONENTS[component]
+        body = "UNSIGNED FILING PREPARATION SPECIMEN\n\n" + filing_component(component, studio.details, body)
+    if working:
+        body = "WORKING DRAFT · For professional review\n\n" + body
     if format == "pdf":
-        data, media = pdf_file(item.title, body, request.app.state.settings.draft_font_path), "application/pdf"
+        data, media = pdf_file(title, body, request.app.state.settings.draft_font_path), "application/pdf"
     else:
-        data, media = docx_file(item.title, body), DOCX_MEDIA
+        data, media = docx_file(title, body), DOCX_MEDIA
+    disposition = "inline" if preview and working and format == "pdf" and not component else "attachment"
     return Response(data, media_type=media, headers={
-        "Content-Disposition": f'attachment; filename="legalcase-ai-{item.id[:8]}.{format}"',
+        "Content-Disposition": f'{disposition}; filename="legalcase-ai-{item.id[:8]}{("-" + component) if component else ""}.{format}"',
     })

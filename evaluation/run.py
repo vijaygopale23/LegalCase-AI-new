@@ -1,5 +1,6 @@
 import csv
 import json
+import re
 from collections import Counter
 from math import log2
 from pathlib import Path
@@ -10,6 +11,8 @@ from types import SimpleNamespace
 from backend.app.config import load_settings
 from backend.app.intelligence.investigation.extract import Origin
 from backend.app.intelligence.investigation.presentation import discrepancies
+from backend.app.intelligence.legal_intent import intents
+from backend.app.intelligence.numbers import monetary_facts, normalize_money
 from backend.app.intelligence.schemas import Question
 from backend.app.legal.retrieval import PublicIndex
 from backend.app.workbench.inquiry import verification
@@ -34,9 +37,11 @@ def retrieve(index, dataset):
         lexical, keyword_ms = stopped(index.lexical, query, available)
         semantic, semantic_ms = stopped(index.semantic, query, available)
         combined, fuse_ms = stopped(index.fuse, lexical, semantic)
+        weighted, weighted_ms = stopped(lambda: index.fuse(lexical, semantic, semantic_weight=2.0))
         variants = [("BM25", lexical, keyword_ms)]
         if index.encoder is not None and index.vectors is not None:
-            variants += [("MiniLM", semantic, semantic_ms), ("RRF", combined, keyword_ms + semantic_ms + fuse_ms)]
+            variants += [("MiniLM", semantic, semantic_ms), ("RRF", combined, keyword_ms + semantic_ms + fuse_ms),
+                         ("Weighted RRF", weighted, keyword_ms + semantic_ms + weighted_ms)]
         for method, order, time_ms in variants:
             matches = list(dict.fromkeys(f"{index.passages[i].source_key}:{index.passages[i].section}" for i in order))[:5]
             scores = [int(group in expected) for group in matches]
@@ -146,7 +151,7 @@ def summary(data):
             out.append(f"| {method} | {len(cohort)} | " + " | ".join(f"{value:.3f}" for value in values)
                        + f" | {median(row['ms'] for row in cohort):.2f} |")
     by_query = {row["query"]: row for row in data["retrieval"] if row["method"] == "BM25"}
-    worse = [row["query"] for row in data["retrieval"] if row["method"] == "RRF" and row["ndcg"] is not None and
+    worse = [row["query"] for row in data["retrieval"] if row["method"] == "Weighted RRF" and row["ndcg"] is not None and
              row["ndcg"] < by_query[row["query"]]["ndcg"]]
     out += ["", f"Hybrid was below BM25 on nDCG@5 for {len(worse)} labelled queries."] + [f"- {query}" for query in worse]
     records = data["comparisons"]
@@ -177,6 +182,13 @@ def summary(data):
         out.append(f"| {row['scenario']} | {row['after']} | {row['affected']} | {row['reprocessed']} | {row['reused']} | "
                    f"{row['full_ms_median']:.2f} | {row['incremental_ms_median']:.2f} | {row['equal_to_full']} |")
     out += ["", "No provider calls were made. Provider token usage is unavailable.",
+            "", "## Numeric facts and request coverage", "",
+            f"Exact monetary-set matches across {len(data['numeric_facts'])} labelled passages were "
+            f"{sum(row['expected'] == row['typed'] for row in data['numeric_facts'])} for the typed parser and "
+            f"{sum(row['expected'] == row['baseline'] for row in data['numeric_facts'])} for the previous currency-prefix pattern.",
+            f"The intent selector matched all labelled request components without additional components in "
+            f"{sum(row['expected'] == row['observed'] for row in data['intent'])}/{len(data['intent'])} prompts. "
+            "This measures routing rather than factual or legal quality of the resulting answer.",
             "", "## Method and limitations", "",
             "The labelled dataset uses public law and fictional cases. Relevance is binary at the source-and-section level, with duplicates removed before scoring. Unavailable targets are recorded separately in the raw results. Latency covers ranking on a warm index and excludes loading, source ingestion and operating-system startup.",
             "",
@@ -185,18 +197,18 @@ def summary(data):
 
 
 def retrieval_chart(rows):
-    parts = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 295" role="img" aria-labelledby="title description">',
+    parts = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 345" role="img" aria-labelledby="title description">',
              '<title id="title">LegalCase-AI retrieval comparison</title>',
              '<desc id="description">Mean reciprocal rank and normalized discounted cumulative gain at five, '
              'shown on a zero-to-one scale for the available retrieval methods.</desc>',
-             '<rect width="720" height="295" fill="white"/>',
+             '<rect width="780" height="345" fill="white"/>',
              '<g font-family="system-ui,sans-serif" fill="#142c43">',
              '<text x="30" y="35" font-size="22" font-weight="650">Public legal retrieval at rank 5</text>',
              '<text x="30" y="61" font-size="14">Mean scores across labelled queries</text>']
     for i in range(6):
-        x = 105 + i * 108
-        parts += [f'<line x1="{x}" y1="83" x2="{x}" y2="240" stroke="#dae2ea"/>',
-                  f'<text x="{x}" y="257" text-anchor="middle" font-size="12">{i / 5:.1f}</text>']
+        x = 155 + i * 108
+        parts += [f'<line x1="{x}" y1="83" x2="{x}" y2="290" stroke="#dae2ea"/>',
+                  f'<text x="{x}" y="307" text-anchor="middle" font-size="12">{i / 5:.1f}</text>']
     metrics = (("rr", "MRR", "#326999"), ("ndcg", "nDCG", "#2f8273"))
     for index, name in enumerate(dict.fromkeys(item["method"] for item in rows)):
         values = [item for item in rows if item["method"] == name and item["rr"] is not None]
@@ -206,12 +218,12 @@ def retrieval_chart(rows):
             score = mean(item[key] for item in values)
             top = y + 17 * offset
             width = score * 540
-            parts += [f'<rect x="105" y="{top}" width="{width:.2f}" height="14" fill="{color}"/>',
-                      f'<text x="{111 + width:.2f}" y="{top + 11}" font-size="11">{score:.3f}</text>']
+            parts += [f'<rect x="155" y="{top}" width="{width:.2f}" height="14" fill="{color}"/>',
+                      f'<text x="{161 + width:.2f}" y="{top + 11}" font-size="11">{score:.3f}</text>']
     for index, (_, label, color) in enumerate(metrics):
         x = 225 + index * 125
-        parts += [f'<rect x="{x}" y="274" width="12" height="12" fill="{color}"/>',
-                  f'<text x="{x + 18}" y="284" font-size="12">{label}@5</text>']
+        parts += [f'<rect x="{x}" y="324" width="12" height="12" fill="{color}"/>',
+                  f'<text x="{x + 18}" y="334" font-size="12">{label}@5</text>']
     return "\n".join([*parts, "</g>", "</svg>", ""])
 
 
@@ -219,10 +231,18 @@ def main():
     settings = load_settings()
     raw = (settings.legal_corpus_path / "corpus.json").read_bytes()
     labels = json.loads((HERE / "labels.json").read_text(encoding="utf-8"))
+    phase = json.loads((HERE / "redevelopment-labels.json").read_text(encoding="utf-8"))
+    old_pattern = re.compile(r"(?:₹|Rs\.?\s*|INR\s*)\s*\d[\d,]*(?:\.\d{1,2})?", re.I)
     index = PublicIndex(settings.embedding_model_path, raw)
     data = {"corpus_sha256": index.version, "mode": index.mode, "passages": len(index.passages),
             "retrieval": retrieve(index, labels["retrieval"]), "comparisons": compare_rows(settings, labels["comparisons"]),
-            "questions": rank_questions(labels["questions"]), "incremental": increments(settings)}
+            "questions": rank_questions(labels["questions"]), "incremental": increments(settings),
+            "numeric_facts": [{"text": row["text"], "expected": row["amounts"],
+                "typed": [amount for _, amount, _ in monetary_facts(row["text"])],
+                "baseline": [normalize_money(match[0].rstrip(",")) for match in old_pattern.finditer(row["text"])]}
+                for row in phase["numeric_facts"]],
+            "intent": [{"text": row["text"], "expected": sorted(row["expected"]), "observed": sorted(intents(row["text"]))}
+                for row in phase["intent"]]}
     (HERE / "results.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (HERE / "RESULTS.md").write_text(summary(data), encoding="utf-8")
     (HERE / "retrieval.svg").write_text(retrieval_chart(data["retrieval"]), encoding="utf-8")

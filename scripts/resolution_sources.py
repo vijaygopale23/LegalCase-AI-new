@@ -60,6 +60,22 @@ def read_html(data: bytes, source: OfficialSource) -> dict:
     parser = VisibleText()
     parser.feed(data.decode("utf-8"))
     cleaned = [clean(line) for line in "".join(parser.parts).splitlines() if line.strip()]
+    if source.key == "bnss":
+        # Precise body anchors exclude the table of contents and cross-references.
+        if not any(re.search(r"bharatiya nagarik suraksha sanhita,? 2023", line, re.I) for line in cleaned):
+            raise ValueError("BNSS identity could not be confirmed.")
+        sections = {
+            "173": (r"^173\.\s*\(1\) Every information relating", r"^Information as to non-?\s*cognizable"),
+            "174": (r"^174\.\s*\(1\) When information is given", r"^Police officer.s power to investigate"),
+            "531": (r"^531\.\s*\(1\) The Code of Criminal Procedure", r"^Note: For Reference"),
+        }
+        buckets = {}
+        for number, (start, end) in sections.items():
+            first = next((i for i, line in enumerate(cleaned) if re.search(start, line, re.I)), None)
+            stop = next((i for i in range(first + 1, len(cleaned)) if re.search(end, cleaned[i], re.I)), None) if first is not None else None
+            if first is not None and stop is not None and stop - first < 24:
+                buckets[number, None] = cleaned[first:stop]
+        return buckets
     if source.key == "consumer-1986":
         if not any(re.search(r"(?:consumer protection act,? 1986|68 of 1986)", line, re.I) for line in cleaned):
             raise ValueError("Historical Act identity could not be confirmed.")

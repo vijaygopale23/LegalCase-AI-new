@@ -1,7 +1,9 @@
 import { useCallback, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { ArrowUp, BookOpen, Copy, Plus } from 'lucide-react'
 import { api, readableError } from '../api'
+import { copyAnswer, Coverage, HistoryToggle, jumpToQuestion, SourcePanel, submitOnEnter, useLatestTurn } from '../conversation-ui'
 import { useResource } from '../resources'
 import { ActionDialog, PageHeading, ResourceState, formatDate } from '../ui'
 import { ActionFeedback, useAction } from '../workbench/common'
@@ -13,16 +15,18 @@ import './studio.css'
 
 const small = 'button button-outline button-small'
 const requestId = () => crypto.randomUUID()
+const startingQuestions = ['Which Consumer Commission can hear a complaint?', 'What does Section 39(1)(c) provide under the Consumer Protection Act, 2019?',
+  'Explain the holding and limits of Maruti Udyog v. Gabgotra.', 'How should a disputed deposit deduction be assessed under a Maharashtra rental agreement?']
 type Ask = { request_id: string; question: string; mode: Mode; case_id: string | null }
 
 function Response({ turn }: { turn: Turn }) {
   const { response } = turn
   const sources = new Map(response.sources.map(item => [item.id, item]))
-  return <article className="studio-answer">
-    <p className="muted">{response.method}</p>
+  return <article className="studio-answer chat-answer">
+    <p className="chat-answer-meta"><BookOpen size={16} aria-hidden="true" />{response.method}</p>
     {response.sections.map(section => <section key={section.id}>
       <h3>{section.heading}</h3><TextBlocks text={section.text} />
-      <ResearchSources sources={section.sources.flatMap(id => sources.get(id) ?? [])} caseId={turn.case_id ?? undefined} />
+      <SourcePanel sources={section.sources.flatMap(id => sources.get(id) ?? [])} caseId={turn.case_id ?? undefined} label="Supporting sources" />
     </section>)}
     {response.judgments.map(item => <section key={item.citation}>
       <h3>{item.title}</h3><p className="muted">{item.court} · {item.citation} · {item.date}</p>
@@ -36,9 +40,10 @@ function Response({ turn }: { turn: Turn }) {
         {item.details.map(part => <div key={part.source_id}><p><strong>{part.group} · {part.label}</strong></p><p>{part.text}</p>
           <ResearchSources sources={[part.source_id].flatMap(id => sources.get(id) ?? [])} /></div>)}
       </details> : null}
-      <ResearchSources sources={item.sources.flatMap(source => sources.get(source.id) ?? [])} />
+      <SourcePanel sources={item.sources.flatMap(source => sources.get(source.id) ?? [])} label="Judgment sources" />
     </section>)}
-    <p className="muted">{response.limitations}</p>
+    <Coverage items={response.components} />
+    <p className="chat-privacy">{response.limitations}</p>
   </article>
 }
 
@@ -90,10 +95,12 @@ function Chat({ initialCase, id, onSelect, onChange }: {
   const [selection, setSelection] = useState('')
   const [rename, setRename] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [visibleCount, setVisibleCount] = useState(10)
   const target = useRef(id)
   const running = useRef<AbortController | null>(null)
   const known = detail.data?.id === id ? detail.data : undefined
   const latest = known?.turns.at(-1)
+  const transcript = useLatestTurn(latest?.id)
   const mode = chosenMode ?? latest?.mode ?? (initialCase ? 'case' : 'general')
   const caseId = chosenCase ?? latest?.case_id ?? initialCase
 
@@ -130,8 +137,8 @@ function Chat({ initialCase, id, onSelect, onChange }: {
     void ask({ request_id: requestId(), question: normalized, mode, case_id: mode === 'general' ? null : caseId || null })
   }
 
-  return <section className="studio-chat panel detail-panel">
-    <div className="workspace-title"><h2>{known?.title ?? 'New research'}</h2>
+  return <section className="studio-chat chat-stage">
+    <div className="chat-header">{known && <h2>{known.title}</h2>}
       {known && <div className="phase-actions"><button className={small} onClick={() => setRename(!rename)}>Rename</button>
         <button className={small} onClick={() => setDeleting(true)}>Delete</button></div>}</div>
     <ActionFeedback action={action} />
@@ -145,24 +152,29 @@ function Chat({ initialCase, id, onSelect, onChange }: {
       <label>Conversation title<input name="title" maxLength={120} defaultValue={known.title} required /></label><button className={small}>Save title</button>
     </form>}
     {id && !known && <ResourceState label="research conversation" error={detail.error} retry={detail.retry} />}
-    {!id && !pending && <p className="muted">Ask about Indian law, begin with an authorized case, or search for a judgment.</p>}
-    <div className="studio-turns">
-      {known?.turns.map(turn => <section key={turn.id} className="studio-turn">
-        <p className="studio-question">{turn.question}</p>
+    {!id && !pending && <div className="chat-landing"><h2>Research a legal question</h2><p>Look up Indian statutes and judgments, or select an authorized case to examine its evidence.</p>
+      <div className="chat-suggestions">{startingQuestions.map(text => <button type="button" key={text} onClick={() => jumpToQuestion('research-prompt', setQuestion, text)}>{text}</button>)}</div>
+    </div>}
+    <div className="studio-turns chat-transcript" ref={transcript}>
+      {known && known.turns.length > visibleCount && <button className="chat-tool" type="button" onClick={() => setVisibleCount(count => count + 15)}>Show earlier messages</button>}
+      {known?.turns.slice(-visibleCount).map(turn => <section key={turn.id} className="studio-turn chat-turn">
+        <p className="studio-question chat-question">{turn.question}</p>
         <Response turn={turn} />
-        <div className="phase-actions">
-          <button className={small} onClick={() => void action.run(async () => {
+        <div className="chat-actions">
+          <button className="chat-tool" onClick={() => void action.run(async () => {
             const answer = turn.response.sections.map(item => item.heading + '\n' + item.text)
               .concat(turn.response.judgments.map(item => item.title + '\n' + item.reasoning + '\n' + item.decision))
               .concat(turn.response.sources.map(item => item.title + ' ' + item.link), turn.response.limitations)
-            await navigator.clipboard.writeText(answer.join('\n\n'))
-          }, 'Response copied.')}>Copy response</button>
+            await copyAnswer(answer.join('\n\n'))
+          }, 'Response copied.')}><Copy size={16} aria-hidden="true" /> Copy response</button>
           {turn.response.sections.length > 0 && (cases.data?.length ?? 0) > 0 &&
             <button className={small} onClick={() => setSelection(turn.id)}>Save finding to case</button>}
           <button className={small} disabled={action.busy} onClick={() => void action.run(async () => {
             const memo = await research.memo({ request_id: requestId(), turn_id: turn.id })
             navigate('/advocate/drafting?' + new URLSearchParams({ draft: memo.id }))
           })}>Export research report</button>
+          {turn.response.handoff && <Link className="chat-tool" state={{ researchTurn: turn.id, instruction: turn.question }} to={'/advocate/drafting?' + new URLSearchParams({ kind: turn.response.handoff,
+            ...(turn.case_id ? { case: turn.case_id } : {}) })}>Open drafting handoff</Link>}
           <button className={small} disabled={Boolean(pending && !failure)} onClick={() => void ask({
             question: turn.question, mode: turn.mode, case_id: turn.case_id, request_id: requestId(),
           })}>Research again</button>
@@ -170,12 +182,12 @@ function Chat({ initialCase, id, onSelect, onChange }: {
         {selection === turn.id && <SavePanel turn={turn} cases={cases.data ?? []} close={() => setSelection('')} />}
       </section>)}
     </div>
-    {pending && <section className="studio-turn" aria-live="polite"><p className="studio-question">{pending.question}</p>
+    {pending && <section className="studio-turn chat-turn"><p className="studio-question chat-question">{pending.question}</p>
       {failure ? <><p role="alert">{failure}</p><button className={small} onClick={() => void ask(pending)}>Retry response</button></> :
-        <><p>Searching registered sources…</p><button className={small} onClick={() => {
+        <><p role="status">Checking case scope and registered sources…</p><button className={small} onClick={() => {
           running.current?.abort(); running.current = null; setFailure('Stopped waiting. Retry to retrieve the response if the server completed it.')
         }}>Stop waiting</button></>}</section>}
-    <form className="form-stack studio-composer" onSubmit={send}>
+    <form className="form-stack studio-composer chat-composer" onSubmit={send}>
       <div className="form-columns">
         <label>Research mode<select value={mode} onChange={event => setMode(event.target.value as Mode)}>
           <option value="general">General research</option><option value="case">Case-specific research</option><option value="judgment">Judgment research</option>
@@ -184,9 +196,9 @@ function Chat({ initialCase, id, onSelect, onChange }: {
           <option value="">{mode === 'case' ? 'Choose an authorized case' : 'Search public judgments'}</option>
           {cases.data?.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
       </div>
-      <label>Your question<textarea rows={3} required minLength={4} maxLength={3500} value={question}
-        placeholder="Ask about a provision, judgment, or legal issue." onChange={event => setQuestion(event.target.value)} /></label>
-      <button className="button button-primary w-fit" disabled={Boolean(pending && !failure)}>Send</button>
+      <label className="sr-only" htmlFor="research-prompt">Your question</label><textarea id="research-prompt" rows={3} required minLength={4} maxLength={3500} value={question}
+        placeholder="Ask about a provision, judgment, or legal issue." onKeyDown={submitOnEnter} onChange={event => setQuestion(event.target.value)} />
+      <div className="chat-composer-footer"><span className="chat-privacy">Private research</span><button className="button button-primary w-fit" disabled={Boolean(pending && !failure)}><ArrowUp size={16} aria-hidden="true" /> Send</button></div>
     </form>
     <ActionDialog title="Delete this research conversation?" open={deleting} danger confirmLabel="Delete conversation"
       busy={action.busy} error={action.error} onClose={() => setDeleting(false)} onConfirm={() => void action.run(async () => {
@@ -198,6 +210,7 @@ function Chat({ initialCase, id, onSelect, onChange }: {
 export function AdvocateResearch() {
   const [params, setParams] = useSearchParams()
   const [query, setQuery] = useState('')
+  const [historyOpen, setHistoryOpen] = useState(false)
   const load = useCallback((signal: AbortSignal) => research.list(query, signal), [query])
   const history = useResource(load)
   const caseId = params.get('case') ?? ''
@@ -207,14 +220,15 @@ export function AdvocateResearch() {
   }
   return <>
     <PageHeading title="Legal Research" />
-    <div className="studio-chat-layout">
-      <aside className="panel detail-panel studio-history" aria-label="Research history">
-        <button className={small} onClick={() => { select(''); if (!selected) setParams(caseId ? { case: caseId, new: requestId() } : { new: requestId() }) }}>New Research</button>
+    <div className="studio-chat-layout chat-shell chat-professional">
+      <HistoryToggle open={historyOpen} controls="research-history" onClick={() => setHistoryOpen(open => !open)} />
+      <aside id="research-history" className={'studio-history chat-sidebar' + (historyOpen ? ' chat-sidebar-open' : '')} aria-label="Research history">
+        <button className="chat-tool" onClick={() => { setHistoryOpen(false); select(''); if (!selected) setParams(caseId ? { case: caseId, new: requestId() } : { new: requestId() }) }}><Plus size={17} aria-hidden="true" /> New Research</button>
         <label>Search history<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
         {!history.data && <ResourceState label="research history" error={history.error} retry={history.retry} />}
         {history.data?.length === 0 && <p className="muted">{query ? 'No matching conversations.' : 'No saved research yet.'}</p>}
-        {history.data?.map(item => <button type="button" key={item.id} className="text-link studio-history-entry"
-          aria-current={item.id === selected ? 'page' : undefined} onClick={() => select(item.id)}>{item.title}</button>)}
+        {history.data?.map(item => <button type="button" key={item.id} className="chat-history-entry"
+          aria-current={item.id === selected ? 'page' : undefined} onClick={() => { select(item.id); setHistoryOpen(false) }}>{item.title}</button>)}
       </aside>
       <Chat key={selected || params.get('new') || 'new'} id={selected} initialCase={caseId} onSelect={select}
         onChange={item => {

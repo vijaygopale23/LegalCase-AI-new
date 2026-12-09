@@ -1,5 +1,6 @@
 import re
 from dataclasses import dataclass
+from hashlib import sha256
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -7,10 +8,13 @@ from pydantic import BaseModel, Field
 from ..documents.decoder import AMOUNT
 from ..legal.sources import checked_passage
 from .interview import URGENT
+from .aid_answers import complaint, missing_answer, opening_answer, technical_answer, words
+from .conversation import NEW_EVIDENCE, explicit_topic, memory_for, plan_for
+from .legal_intent import referenced_sections
 from .matter import identify_matter
 from .preparation import locate
 from .provider import GenerationUnavailable
-from .resolution.legal import citation, legal_material, references
+from .resolution.legal import TOPICS, citation, legal_material, references
 from .resolution.service import KNOWN_DEADLINE
 
 LANGUAGES = Literal["auto", "en", "hi", "mr", "hinglish"]
@@ -140,7 +144,6 @@ CONSUMER = re.compile(r"warranty|consumer|laptop|charging|defective|refund for|�
 DAMAGE = re.compile(r"damag|repair|paint|टूट|नुकसान|नुकसानी|दुरुस्ती", re.I)
 AGREEMENT = re.compile(r"agreement|lease|समझौत|करार|rent deed", re.I)
 HANDOVER = re.compile(r"(?:returned|gave back).{0,20}keys|keys.{0,18}returned|चाबी.{0,18}(?:दी|लौटा)|चाव्या.{0,20}परत", re.I)
-REPORT = re.compile(r"(?:received|provided|sent|have|got).{0,30}(?:diagnostic report|inspection report)|(?:रिपोर्ट|अहवाल).{0,20}(?:दिया|मिला|मिळाला)", re.I)
 AID = re.compile(r"free legal (?:aid|help|assistance)|nalsa|मुफ्त कानूनी|निःशुल्क कानूनी|मोफत विधी|मोफत कायदेशीर", re.I)
 FRAUD = re.compile(r"unauthori[sz]ed (?:transfer|transaction)|(?:upi|bank|online|money).{0,45}(?:fraud|scam)|(?:fraud|scam).{0,40}(?:upi|bank|online|money)|(?:ऑनलाइन|यूपीआई|बैंक).{0,25}(?:धोखाधड़ी|फसवणूक)", re.I)
 DANGER = re.compile(r"जान से मार|अभी हमला|तत्काल खतरा|जीवे मार|आत्ता हल्ला|jaan se maar|abhi hamla", re.I)
@@ -149,7 +152,7 @@ HINGLISH = re.compile(r"\b(?:mera|meri|mujhe|kya|kaise|nahi|hai|karu|karein|wala
 
 
 def language_for(text, preference, previous):
-    requested = re.search(r"(?:respond|answer|explain|reply|in|speak)(?:\s+to me)?(?:\s+in)?\s+(english|hindi|marathi|hinglish)\b", text, re.I)
+    requested = re.search(r"\b(?:respond|answer|explain|reply|translate|speak|summari[sz]e)\b.{0,85}\bin\s+(?:simple\s+|plain\s+)?(english|hindi|marathi|hinglish)\b", text, re.I)
     if requested:
         return {"english": "en", "hindi": "hi", "marathi": "mr", "hinglish": "hinglish"}[requested[1].lower()]
     if preference != "auto":
@@ -162,6 +165,8 @@ def language_for(text, preference, previous):
 
 
 def topic_for(text):
+    if topic := explicit_topic(text):
+        return topic
     if RENT.search(text):
         return "rental"
     if CONSUMER.search(text):
@@ -178,6 +183,13 @@ class Organization(BaseModel):
     leading_option: str = Field(max_length=40)
 
 
+# Exact, published synthetic demo questions. Confirmation alone never authorizes external processing.
+FICTIONAL_DEMO_QUESTIONS = frozenset({
+    "9de4e2e0cb449fc864b9df6c75056c1dbc3e3f88a80b47bf22e66343ed3a2af5",
+    "b4a9fd0e808f5660f515708a92aaea9ee44fa59c72fbcd79580b179d63d19ce0",
+})
+
+
 def verified_fraud(retrieval):
     try:
         result = retrieval.search("financial fraud reporting national helpline 1930", source_keys=("financial-fraud",), sections=("reporting",))
@@ -192,13 +204,18 @@ def respond(retrieval, gemini, setting, history, preference):
     latest = history[-1]["question"]
     previous = next((item["response"].get("language") for item in reversed(history[:-1]) if item["response"].get("language")), "")
     language = language_for(latest, preference, previous)
-    topic = next((name for item in reversed(history) if (name := topic_for(item["question"]))), "")
-    last_shift = next((i for i in range(len(history) - 2, -1, -1) if topic_for(history[i]["question"]) not in ("", topic)), -1)
-    evidence = "\n".join(item["question"] for item in history[last_shift + 1:])[-12000:]
+    plan = plan_for(history, topic_for(latest))
+    topic, requested = plan.topic, plan.requested
+    memory = memory_for(plan)
+    evidence = "\n".join(item["question"] for item in plan.history)[-12000:]
+    report_status = memory["documents"].get("provider_report", {}).get("state")
+    independent = memory["documents"].get("independent_report", {}).get("state") == "reported"
+    report = report_status == "reported" or independent
     location, jurisdiction = locate(evidence, "")
     material = legal_material(retrieval, topic or "other", jurisdiction == "Maharashtra, India")
     fraud_sources = verified_fraud(retrieval) if FRAUD.search(latest) else []
     priority = "ordinary"
+    lead, draft, extra_sources = "", "", []
     if URGENT.search(latest) or DANGER.search(latest):
         keys, priority = ["danger" if material.get("emergency") else "danger_local"], "urgent"
     elif FRAUD.search(latest) or KNOWN_DEADLINE.search(latest) or re.search(r"hearing (?:today|tomorrow)|deadline (?:today|tomorrow)", latest, re.I):
@@ -207,14 +224,19 @@ def respond(retrieval, gemini, setting, history, preference):
             keys = ["fraud_local", "coverage"]
     elif AID.search(latest):
         keys = ["aid"] if material.get("aid") else ["coverage", "preserve"]
-    elif re.search(r"affidavit|शपथपत्र|प्रतिज्ञापत्र", latest, re.I):
+    elif topic == "definition" and re.search(r"affidavit|शपथपत्र|प्रतिज्ञापत्र", evidence, re.I):
         keys = ["affidavit"]
-    elif re.search(r"what (?:is|does).{0,18}jurisdiction|jurisdiction mean|क्षेत्राधिकार.{0,15}(?:क्या|म्हणजे)", latest, re.I):
+    elif topic == "definition" or re.search(r"jurisdiction mean|क्षेत्राधिकार.{0,15}(?:क्या|म्हणजे)", latest, re.I):
         keys = ["jurisdiction"]
+    elif topic == "criminal":
+        from .criminal_procedure import complaint_comparison
+        lead, extra_sources = complaint_comparison(retrieval, evidence, language)
+        keys = []
+    elif topic in ("financial", "foreign", "employment", "family", "unsupported"):
+        keys = ["coverage", "aid"]
     elif topic == "consumer":
-        filing = bool(re.search(r"\b(?:commission|e-jagriti|file|filing|consumer complaint)\b|आयोग|दाखिल", latest, re.I))
+        filing = bool(requested & {"filing", "forum"} or re.search(r"\b(?:commission|e-jagriti|file|filing|consumer complaint)\b|आयोग|दाखिल", latest, re.I))
         warranty = bool(re.search(r"warranty|laptop|charg(?:er|ing)|defect|वारंटी|वॉरंटी", evidence, re.I))
-        report = bool(REPORT.search(evidence) and not re.search(r"(?:no|not|never|haven't|hasn't).{0,25}(?:diagnostic|inspection) report", latest, re.I))
         keys = ["consumer" if warranty else "purchase"]
         if not material.get("repair"):
             keys.append("coverage")
@@ -225,8 +247,34 @@ def respond(retrieval, gemini, setting, history, preference):
         else:
             keys.extend(["inspection_present"] if report else ["consumer_records"] if warranty else ["preserve"])
             keys.extend(["remedies", "helpline", "commission"])
-            if warranty and not report and not re.search(r"final written (?:decision|response)", evidence, re.I):
+            if warranty and not report_status and not report and not re.search(r"final written (?:decision|response)", evidence, re.I):
                 keys.append("diagnosis_question")
+        if len(plan.history) > 1:
+            if independent and (plan.modifier or NEW_EVIDENCE.search(latest) or "proof" in requested):
+                lead = technical_answer(memory, language)
+                keys = []
+            elif report and not filing:
+                keys = ["inspection_present"]
+            elif report_status == "missing" and (plan.modifier or "proof" in requested or memory["visits"]):
+                lead = missing_answer(memory, language)
+                keys = []
+            elif "proof" in requested and re.search(r"visual|external|internal|inspection", latest, re.I):
+                keys = ["consumer", "consumer_records"]
+        else:
+            lead = opening_answer(memory, language)
+            if warranty and not filing and not plan.detailed:
+                keys = [key for key in keys if key not in ("consumer", "commission")]
+        if requested & {"rights", "remedy"} and "remedies" not in keys and "draft" not in requested:
+            keys.append("remedies")
+        if "time" in requested and material.get("limit"):
+            lead = "\n\n".join(filter(None, (lead, words(language,
+                "Section 69 generally requires filing within two years of the cause of action. A Commission can excuse a delay for sufficient cause and must record its reasons. The facts here do not establish a filing deadline.",
+                "धारा 69 में सामान्य समय सीमा कारण उत्पन्न होने से दो वर्ष है। पर्याप्त कारण होने पर आयोग देरी माफ कर सकता है। यहाँ अंतिम तारीख तय नहीं हुई है।",
+                "कलम 69 नुसार कारण घडल्यापासून सामान्य मुदत दोन वर्षांची आहे. पुरेसे कारण असल्यास आयोग विलंब माफ करू शकतो. इथे शेवटची तारीख ठरलेली नाही.",
+                "Section 69 mein cause of action se aam taur par do saal milte hain. Sufficient cause par Commission delay maaf kar sakta hai. Filing date abhi confirm nahi hai."))))
+            extra_sources.extend(item.model_dump(mode="json") for item in references(material, "limit"))
+        if filing and "commission" not in keys:
+            keys.append("commission")
     elif topic == "rental":
         keys = ["rent_damage", "rent_terms"] if DAMAGE.search(latest) else ["rental", "rent_terms"]
         if not (material.get("rent_receipt") and material.get("rent_agreement")):
@@ -242,11 +290,35 @@ def respond(retrieval, gemini, setting, history, preference):
             keys.append("rent_location")
     else:
         keys = ["preserve"] if re.search(r"\b(documents?|evidence|records?)\b|दस्तावेज|कागदपत्र", latest, re.I) else ["coverage", "preserve", "aid"]
-    keys = [key for key in keys if key == "fraud" or all(material.get(topic_key) for topic_key in BLOCKS[key].topics)]
+    cited = referenced_sections(latest)
+    unverified = bool(cited and (topic in ("consumer", "rental", "contract")) and not all(
+        any(T.source == ({"consumer": "consumer-act", "rental": "mh-rent", "contract": "contract"}[topic]) and T.section == number and not sub
+            for T in TOPICS.values()) for number, sub in cited))
+    if priority == "ordinary" and unverified:
+        keys, extra_sources = ["coverage"], []
+        lead = words(language, "The requested provision or subsection could not be verified for the specified Act. I cannot rely on the claimed rule.",
+                     "बताई गई धारा या उपधारा की पुष्टि नहीं हो सकी।", "सांगितलेले कलम किंवा उपकलम पडताळता आले नाही.",
+                     "Bataya hua section ya subsection verify nahi hua.")
+    elif priority == "ordinary" and "draft" in requested:
+        draft = complaint(latest, memory, topic, language)
+        combined = bool(requested & {"rights", "filing", "forum", "time", "arguments"})
+        if draft and not combined:
+            lead, keys = "", []
+        if combined and topic == "consumer" and "rights" in requested and "remedies" not in keys:
+            keys.insert(0, "remedies")
+    if priority == "ordinary" and plan.short and len(keys) > 2:
+        keys = keys[:2]
+    if priority == "ordinary" and plan.detailed and topic == "consumer" and material.get("portal") and "commission" not in keys:
+        keys.append("commission")
+    keys = [key for key in dict.fromkeys(keys) if key == "fraud" or all(material.get(topic_key) for topic_key in BLOCKS[key].topics)]
     if keys == ["consumer", "consumer_records", "diagnosis_question"]:
         keys.insert(1, "coverage")
     mode = "local"
-    if priority == "ordinary" and len(keys) >= 3 and setting.environment != "production" and all(item["fictional"] for item in history) and gemini.available:
+    provider_eligible = (priority == "ordinary" and len(keys) >= 3 and setting.environment != "production"
+                         and all(item["fictional"] and sha256(item["question"].encode()).hexdigest() in FICTIONAL_DEMO_QUESTIONS for item in history))
+    if provider_eligible and not gemini.available:
+        mode = "local-fallback"
+    elif provider_eligible:
         try:
             selected = gemini.generate(
                 "Choose the single most relevant numbered option from the allowed identifiers. Return only an identifier. "
@@ -258,10 +330,29 @@ def respond(retrieval, gemini, setting, history, preference):
                 keys.remove(selected)
                 keys.insert(1 + (len(keys) > 1 and keys[1] == "coverage"), selected)
                 mode = "gemini-assisted"
+            else:
+                mode = "local-fallback"
         except GenerationUnavailable:
             mode = "local-fallback"
     sources = {item.id: item.model_dump(mode="json") for key in keys for item in references(material, *BLOCKS[key].topics) if key != "fraud"}
     if "fraud" in keys:
         sources.update({item["id"]: item for item in fraud_sources})
-    return {"text": "\n\n".join(BLOCKS[key].localized(language) for key in keys), "sources": list(sources.values()),
-            "language": language, "mode": mode, "priority": priority}
+    sources.update({item["id"]: item for item in extra_sources})
+    blocks = [BLOCKS[key].localized(language) for key in keys]
+    core_rule = {"consumer": "repair", "rental": "rent_agreement"}.get(topic)
+    if priority == "ordinary" and core_rule and not material.get(core_rule) and not sources and not draft and "coverage" not in keys:
+        blocks.append(BLOCKS["coverage"].localized(language))
+    covered = {"draft": bool(draft), "rights": "remedies" in keys, "remedy": "remedies" in keys or bool(draft),
+               "proof": bool(lead and (report or report_status)) or bool(set(keys) & {"consumer_records", "inspection_present", "rent_damage"}),
+               "agreement": "rent_terms" in keys, "filing": "commission" in keys, "forum": "commission" in keys,
+               "time": any(item.get("section") == "69" for item in extra_sources), "compare": bool(extra_sources) and topic == "criminal",
+               "presentation": bool(lead or blocks)}
+    if priority == "ordinary" and "draft" in requested and not draft:
+        blocks.append(words(language, "I need the relevant dispute and the desired outcome to prepare correspondence.",
+                            "पत्र का मसौदा बनाने के लिए विवाद और अपेक्षित समाधान बताएँ।", "पत्राचा मसुदा तयार करण्यासाठी वाद आणि अपेक्षित उपाय सांगा.",
+                            "Draft ke liye dispute aur desired result batayein."))
+    parts = list(dict.fromkeys(filter(None, (lead, *blocks, draft))))
+    return {"text": "\n\n".join(parts or [BLOCKS["coverage"].localized(language)]), "sources": list(sources.values()),
+            "language": language, "mode": mode, "priority": priority, "topic": topic, "context": memory,
+            "draft": draft, "components": [{"id": key, "status": "answered" if covered.get(key) and not unverified and priority == "ordinary" else "limited"}
+                                            for key in sorted(requested)]}

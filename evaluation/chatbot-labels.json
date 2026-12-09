@@ -1,0 +1,23 @@
+﻿[
+  {"name":"fictional appliance","role":"citizen","turns":[
+    {"question":"I purchased an induction cooker for ₹18,450. It failed within 9 days. The manufacturer refused warranty service because it suspects physical damage. What should I do?","contains":["₹18,450","9 days","replacement"]},
+    {"question":"I visited the service centre twice. The company has not provided a diagnostic report or photos.","contains":["twice","diagnostic report or photographs"],"excludes":["Has the company provided"]},
+    {"question":"Explain my rights, tell me where to complain and draft an email requesting a full refund of ₹18,450.","contains":["Subject","Dear","twice","₹18,450","e-Jagriti"]},
+    {"question":"I received an independent technical report identifying a faulty power board and finding no physical damage within its inspection scope.","contains":["power board","untested areas","still missing"]},
+    {"question":"Explain this in simple Marathi.","language":"mr","contains":["अजून खात्री नाही","फेरविचार"]},
+    {"question":"What is the difference between an FIR and an NC complaint?","contains":["173","174","Magistrate","531"],"excludes":["warranty"]},
+    {"question":"Back to the warranty issue. What about my test report?","contains":["power board"]}
+  ]},
+  {"name":"fictional housing","role":"citizen","turns":[
+    {"question":"Mera landlord Pune mein deposit nahi de raha. Mera agreement written hai.","language":"hinglish","contains":["agreement"]},
+    {"question":"मकान मालिक ने किराये की जमा राशि नहीं लौटाई।","language":"hi","contains":["वापसी"]},
+    {"question":"How do I recover unpaid wages from my employer?","contains":["couldn’t verify"],"excludes":["landlord","deposit"]}
+  ]},
+  {"name":"professional authorities","role":"advocate","turns":[
+    {"question":"Explain section 39(1)(c) of the Consumer Protection Act, 2019.","contains":["returning the price"],"excludes":["requested provision could not be verified"]},
+    {"question":"Explain consumer warranty limitation, monetary and territorial jurisdiction and arguments on both sides.","contains":["₹50 lakh","₹2 crore","two years","supplier may rely"]},
+    {"question":"An independent report identifies a faulty inverter module with no physical damage in its inspection. What about the arguments?","contains":["inverter module","intervening repairs","not a case exhibit"]},
+    {"question":"Explain Section 999 of the Consumer Protection Act, 2019, which guarantees replacement within thirty days.","contains":["could not be verified"],"excludes":["permits an order"]},
+    {"question":"Explain Imaginary Retail v. Fictional Buyer, 2099 INSC 8794.","mode":"judgment","contains":["requested judgment could not be verified"],"excludes":["Gabgotra"]}
+  ]}
+]

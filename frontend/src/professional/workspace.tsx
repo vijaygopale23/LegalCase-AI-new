@@ -1,8 +1,11 @@
+import { FileImage, FileText } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { CitizenStatus, CitizenSurface } from '../citizen-ui'
 import { phase2 } from '../phase2/api'
 import type { DocumentDetail } from '../phase2/api'
+import { acceptedDocuments, preparationApi, validDocument } from '../preparation/api'
 import { useResource } from '../resources'
 import { ActionDialog, ResourceState, formatDate } from '../ui'
 import { ActionFeedback, useAction } from '../workbench/common'
@@ -95,16 +98,34 @@ export function ProfessionalOverview({ caseId }: { caseId: string }) {
   const common = { caseId, save, busy: action.busy }
   const court = value.files.some(file => ['judgment', 'order'].includes(file.kind))
   const identity = findingsFor(value, ['Identification'])
-  const financial = findingsFor(value, ['Financial relief', 'Amounts and purpose', 'Reported outstanding amounts'])
-  const keyFacts = financial.filter((item, position) => financial.findIndex(other => other.label === item.label && other.value === item.value) === position).slice(0, 6)
+  const financial = findingsFor(value, ['Financial relief', 'Amounts and purpose', 'Reported outstanding amounts', 'Payments and financial duties'])
+  const keyFacts = [...findingsFor(value, ['Material indicators']), ...financial].filter((item, position, items) =>
+    items.findIndex(other => other.label === item.label && other.value === item.value) === position).slice(0, 8)
+  const disposition = findingsFor(value, ['Operative result'])
+  const final = disposition.find(item => item.label === 'Final disposition')
+  const material = findingsFor(value, ['Material background', 'Material facts'])
+  const parties = findingsFor(value, ['Parties and roles', 'Party submissions', 'Parties and procedural roles'])
   return <div className="phase-stack professional">
     <ActionFeedback action={action} />
-    <section className="panel detail-panel"><h2>Case identification</h2>
-      <p>{value.subtype} · {value.procedural_position}</p>
+    <div className="pro-overview-grid">
+    <CitizenSurface title={court ? 'Judicial case overview' : 'Executive assessment'}>
+      <p className="muted">{value.subtype} · {value.procedural_position}</p>
+      {value.summary && <p>{value.summary}</p>}
+      {final && <div className="pro-case-update"><strong>Final disposition</strong><p>{final.value}</p><Passage source={final.source} caseId={caseId} /></div>}
+      {value.reported_account && <details className="professional-source"><summary>Original case account</summary><p className="description-text">{value.reported_account}</p></details>}
+      {!court && value.objective && <p><strong>Requested outcome</strong> {value.objective}</p>}
+    </CitizenSurface>
+    <CitizenSurface title="Investigation priorities">
+      {value.priorities.length ? <ol className="professional-ordered">{value.priorities.slice(0, 3).map(item => <li key={item}>{item}</li>)}</ol> :
+        <p className="muted">No additional priorities were identified in the available material.</p>}
+      <Link className={link} to={root(caseId) + '/investigation'}>Open Investigation</Link>
+      {value.files.length > 0 && <details className="professional-source"><summary>Primary documents</summary><ul>
+        {value.files.slice(0, 5).map(file => <li key={file.id}><Link className="text-link" to={root(caseId) + '/documents?document=' + file.id}>{file.name}</Link></li>)}</ul></details>}
+    </CitizenSurface></div>
+    <CitizenSurface title="Case identification">
       <dl className="professional-meta">
         {value.client && <div><dt>Client</dt><dd>{value.client}</dd></div>}
         {value.location && <div><dt>Jurisdiction or location</dt><dd>{value.location}</dd></div>}
-        {value.objective && <div><dt>Client objective</dt><dd>{value.objective}</dd></div>}
         {identity.map(item => <div key={item.key}><dt>{item.label}</dt><dd>{item.value}<Passage source={item.source} caseId={caseId} /></dd></div>)}
       </dl>
       {!value.shared && <details><summary>Update client and jurisdiction details</summary><form className="form-stack" onSubmit={event => {
@@ -117,31 +138,20 @@ export function ProfessionalOverview({ caseId }: { caseId: string }) {
         <label>Client objective<textarea name="objective" rows={2} maxLength={1500} defaultValue={value.objective} /></label>
         <button className={link} type="submit" disabled={action.busy}>Save case details</button>
       </form></details>}
-    </section>
-    {!!keyFacts.length && <section className="panel detail-panel"><h2>Case at a glance</h2><dl className="professional-meta">
-      {keyFacts.map(item => <div key={item.key}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
-    </dl></section>}
-    {value.summary && <section className="panel detail-panel"><h2>Executive case summary</h2><p>{value.summary}</p></section>}
-    <Section title="Parties and opposing positions" values={findingsFor(value, ['Parties and roles', 'Party submissions', 'Parties and procedural roles'])} {...common} />
-    <Section title="Material facts and background" values={findingsFor(value, ['Material background', 'Material facts', 'Reported account']).slice(0, 14)} {...common} />
+    </CitizenSurface>
+    {!!keyFacts.length && <CitizenSurface title={court ? 'Financial outcomes in the record' : 'Material facts and amounts'}><dl className="pro-facts">
+      {keyFacts.map(item => <div key={item.key}><dt>{item.label}</dt><dd>{item.value}</dd>
+        <Passage source={item.source} caseId={caseId} /></div>)}
+    </dl></CitizenSurface>}
+    {!!parties.length && <details className="panel detail-panel"><summary>Parties and opposing positions</summary>
+      <FindingList values={parties} {...common} /></details>}
+    {!!material.length && <details className="panel detail-panel"><summary>Material facts and background</summary>
+      <FindingList values={material.slice(0, 12)} {...common} /></details>}
     <Section title={court ? 'Legal issues addressed' : 'Questions requiring investigation'} values={findingsFor(value, ['Questions addressed', 'Legal issues'])} {...common} />
     <Section title="Procedural history" values={findingsFor(value, ['Procedural history'])} {...common} />
-    <Section title="Court reasoning and possible ratio" values={findingsFor(value, ['Court reasoning'])} {...common} />
-    <Section title="Judicial observations" values={findingsFor(value, ['Judicial observations'])} {...common} />
-    <Section title="Final decision and directions" values={findingsFor(value, ['Operative result'])} {...common} />
-    {!!financial.length && <section className="panel detail-panel"><h2>Financial analysis</h2><div className="professional-table"><table>
-      <thead><tr><th scope="col">Financial detail</th><th scope="col">Recorded value</th><th scope="col">Source</th></tr></thead>
-      <tbody>{financial.slice(0, 16).map(item => <tr key={item.key}><td>{item.label} · {item.status}</td><td>{item.value}</td>
-        <td><Passage source={item.source} caseId={caseId} /></td></tr>)}</tbody>
-    </table></div></section>}
-    <section className="panel detail-panel"><h2>Investigation priorities</h2>
-      {value.priorities.length ? <ol className="professional-ordered">{value.priorities.map(item => <li key={item}>{item}</li>)}</ol> :
-        <p className="muted">{value.shared ? 'No priorities are available in the current sharing scope.' : 'No additional priorities were identified in the available records.'}</p>}
-      {value.legal.length > 0 && <details><summary>Verified provisions for research</summary><ul className="phase-findings">{value.legal.map(cite => <li key={cite.id}>
-        <a className="text-link" href={cite.link} target="_blank" rel="noopener noreferrer">{cite.title} · {cite.section}</a><p>{cite.excerpt}</p>
-      </li>)}</ul></details>}
-      {court && <p className="muted">Check the exact wording, subsequent treatment and factual distinctions before relying on this decision.</p>}
-    </section>
+    {court && <CitizenSurface title="Court reasoning and precedential relevance">
+      <p>Read the reasoning with the operative order, factual distinctions, and any subsequent treatment.</p>
+      <Link className={link} to={root(caseId) + '/investigation#judgment'}>Inspect the judicial findings</Link></CitizenSurface>}
     {value.previous_reviews.length > 0 && <section className="panel detail-panel"><h2>Earlier reviews requiring reconsideration</h2>
       {value.previous_reviews.map((item, index) => <RecordedReview key={index} review={item} caseId={caseId} />)}</section>}
   </div>
@@ -156,10 +166,17 @@ export function ProfessionalDocuments({ caseId, canEdit }: { caseId: string; can
   const [sourceError, setSourceError] = useState('')
   const [removal, setRemoval] = useState('')
   const [queue, setQueue] = useState<File[]>([])
+  const [filter, setFilter] = useState('')
+  const [category, setCategory] = useState('')
+  const [progress, setProgress] = useState<{ name: string; value: number }>()
+  const [original, setOriginal] = useState<{ id: string; url: string }>()
+  const [uploadError, setUploadError] = useState('')
   const value = resource.data
   const requestedDocument = params.get('document')
   const requestedPassage = params.get('passage')
-  const sourceDocument = requestedPassage && value?.files.some(file => file.id === requestedDocument) ? requestedDocument : null
+  const selected = value?.files.find(item => item.id === requestedDocument) ?? value?.files[0]
+  const sourceDocument = selected?.id
+  const fileUrl = sourceDocument ? phase2.downloadUrl(caseId, sourceDocument) : ''
   useEffect(() => {
     if (!sourceDocument) return
     const controller = new AbortController()
@@ -174,13 +191,31 @@ export function ProfessionalDocuments({ caseId, canEdit }: { caseId: string; can
     return () => controller.abort()
   }, [caseId, sourceDocument])
   useEffect(() => {
+    if (!sourceDocument || !fileUrl || !/\.pdf$/i.test(selected?.name ?? '')) return
+    const controller = new AbortController()
+    let url = ''
+    void fetch(fileUrl, { signal: controller.signal, cache: 'no-store' }).then(async response => {
+      if (!response.ok || !response.headers.get('content-type')?.includes('application/pdf')) return
+      const blob = await response.blob()
+      if (controller.signal.aborted) return
+      url = URL.createObjectURL(blob)
+      setOriginal({ id: sourceDocument, url })
+    }).catch(() => { /* The download link remains available. */ })
+    return () => { controller.abort(); if (url) URL.revokeObjectURL(url) }
+  }, [sourceDocument, fileUrl, selected?.name])
+  useEffect(() => {
     if (!requestedPassage || raw?.id !== sourceDocument) return
     document.getElementById('professional-passage-' + requestedPassage)?.scrollIntoView({ block: 'nearest' })
   }, [raw, requestedPassage, sourceDocument])
   if (!value) return <ResourceState label="professional document library" error={resource.error} retry={resource.retry} />
   const files = value.files
-  const selected = files.find(item => item.id === params.get('document')) ?? files[0]
   const categories = [...new Set(files.map(item => item.category))]
+  const filtered = files.filter(item => (!category || item.category === category) &&
+    item.name.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()))
+  const currentRaw = raw?.id === sourceDocument ? raw : undefined
+  const passage = currentRaw?.passages.find(item => item.id === requestedPassage) ?? currentRaw?.passages[0]
+  const selectedFindings = selected ? value.findings.filter(item => item.source.document_id === selected.id && !['Material facts', 'Material indicators'].includes(item.group)) : []
+  const related = value.comparisons.filter(item => item.sources.some(source => source.document_id === sourceDocument))
   const comparisons = value.comparisons.filter(item => item.sources.every(source => source.document_id && compared.includes(source.document_id)))
   function inspect(id: string) {
     const next = new URLSearchParams({ document: id })
@@ -191,70 +226,101 @@ export function ProfessionalDocuments({ caseId, canEdit }: { caseId: string; can
   function upload(event: FormEvent) {
     event.preventDefault()
     void action.run(async () => {
-      for (const file of queue) {
-        const created = await phase2.upload(caseId, file, 'other')
-        setQueue(items => items.filter(item => item !== file))
-        inspect(created.id)
+      try {
+        for (const file of queue) {
+          setProgress({ name: file.name, value: 0 })
+          await preparationApi.upload(caseId, file, value => setProgress({ name: file.name, value }))
+          setQueue(items => items.filter(item => item !== file))
+        }
+      } finally {
+        setProgress(undefined)
+        resource.retry()
       }
-      resource.retry()
     }, 'Documents uploaded and analyzed.')
+  }
+  function selectFiles(items: File[]) {
+    if (action.busy) return
+    const invalid = items.filter(item => !validDocument(item))
+    setUploadError(invalid.length ? 'Unsupported or empty files: ' + invalid.map(item => item.name).join(', ') : '')
+    setQueue(items.filter(validDocument))
   }
   return <div className="phase-stack professional">
     {!removal && <ActionFeedback action={action} />}
     {canEdit && <section className="panel detail-panel"><h2>Upload legal records</h2>
       <form className="form-stack" onSubmit={upload}>
-        <label>Choose documents<input type="file" multiple accept=".pdf,.docx,.txt,.png,.jpg,.jpeg" disabled={action.busy}
-          onChange={event => setQueue(Array.from(event.target.files ?? []))} /></label>
+        <div className="cit-drop-zone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); selectFiles(Array.from(event.dataTransfer.files)) }}>
+          <label>Choose or drop documents<input type="file" multiple accept={acceptedDocuments} disabled={action.busy}
+            onChange={event => { selectFiles(Array.from(event.target.files ?? [])); event.target.value = '' }} /></label></div>
+        {uploadError && <p role="alert">{uploadError}</p>}
+        {progress && <div className="cit-upload-progress" role="status"><p>{progress.value === 1 ? 'Reading ' : 'Uploading '}{progress.name}</p>
+          <progress value={progress.value} max={1} aria-label="Current file transfer" /></div>}
         {queue.length > 0 && <p>{queue.map(item => item.name).join(', ')}</p>}
         <button className="button button-primary w-fit" type="submit" disabled={!queue.length || action.busy}>Upload and analyze</button>
       </form></section>}
-    <section className="panel detail-panel"><h2>Document library</h2>
+    <div className="pro-inspection">
+    <aside className="panel detail-panel"><h2>Document library</h2>
       {!files.length && <p className="muted">{canEdit ? 'Upload a document to begin analysis.' : 'No case documents have been shared with you.'}</p>}
-      {categories.map(category => <div key={category}><h3>{category}</h3><ul className="professional-list">
-        {files.filter(item => item.category === category).map(item => <li className="professional-row" key={item.id}>
-          <div><button className="text-link" type="button" onClick={() => inspect(item.id)}>{item.name}</button>
-            <p className="muted">{item.origin} · {item.extraction}</p></div>
+      {!!files.length && <div className="form-stack"><label>Search files<input type="search" value={filter} onChange={event => setFilter(event.target.value)} /></label>
+        <label>Document type<select value={category} onChange={event => setCategory(event.target.value)}><option value="">All types</option>
+          {categories.map(name => <option key={name}>{name}</option>)}</select></label></div>}
+      {!!files.length && !filtered.length && <p className="muted">No files match these filters.</p>}
+      <ul className="professional-list">{filtered.map(item => <li key={item.id}>
+          <div><button className="text-link phase-file-title" aria-pressed={selected?.id === item.id} type="button" onClick={() => inspect(item.id)}>
+            {/\.(png|jpe?g)$/i.test(item.name) ? <FileImage size={17} /> : <FileText size={17} />}{item.name}</button>
+            <p className="muted">{item.origin} · {item.extraction}</p>
+            {value.findings.some(finding => finding.source.document_id === item.id && finding.review) && <CitizenStatus tone="info">Professional review recorded</CitizenStatus>}</div>
           <label className="check-row"><input type="checkbox" checked={selection.includes(item.id)} onChange={event => {
             const checked = event.target.checked
             setSelection(list => checked ? [...list, item.id] : list.filter(id => id !== item.id))
           }} /> Select to compare <span className="sr-only">{item.name}</span></label>
         </li>)}
-      </ul></div>)}
+      </ul>
       {files.length > 1 && <button className={link} type="button" disabled={selection.filter(id => files.some(file => file.id === id)).length < 2}
-        onClick={() => setCompared(selection.filter(id => files.some(file => file.id === id)))}>Compare Documents</button>}
-    </section>
-    {compared.length > 0 && <section className="panel detail-panel"><h2>Document comparison</h2><p>{compared.map(id => files.find(file => file.id === id)?.name).filter(Boolean).join(' · ')}</p>
+        onClick={() => {
+          setCompared(selection.filter(id => files.some(file => file.id === id)))
+          requestAnimationFrame(() => document.getElementById('pro-document-comparison')?.scrollIntoView({ block: 'start' }))
+        }}>Compare Documents</button>}
+    </aside>
+    {selected && <section className="panel detail-panel pro-file-preview"><h2>Original record</h2><p className="muted">{selected.name}</p>
+      {sourceError && <p role="alert">{sourceError}</p>}
+      {currentRaw?.mime_type.startsWith('image/') && <img src={fileUrl} alt={selected.name} />}
+      {original && original.id === selected.id && <iframe title={'Original PDF: ' + selected.name}
+        src={original.url + '#page=' + (passage?.kind === 'page' ? passage.position : 1)} />}
+      {currentRaw && currentRaw.passages.length > 0 && <label>Extracted passage<select value={passage?.id ?? ''}
+        onChange={event => changeParams({ document: selected.id, passage: event.target.value }, { preventScrollReset: true })}>
+        {currentRaw.passages.map(item => <option key={item.id} value={item.id}>{item.kind} {item.position}</option>)}</select></label>}
+      {requestedPassage && currentRaw && !currentRaw.passages.some(part => part.id === requestedPassage) &&
+        <p className="muted">This passage is unavailable in the current extraction.</p>}
+      {passage && <blockquote tabIndex={0} className="pro-passage-text" id={'professional-passage-' + passage.id}>{passage.text}</blockquote>}
+      {currentRaw?.passages.length === 0 && <p className="muted">This document has no readable passages.</p>}
+      <a className={link} href={fileUrl} download>Download original</a>
+    </section>}
+    {selected && <section className="panel detail-panel pro-file-analysis"><h2>{selected.category}</h2>
+      <p className="muted">{selected.origin} · {selected.extraction}</p><p>{selected.summary}</p><p>{selected.limitation}</p>
+      {selected.warnings.map(item => <p key={item}>{item}</p>)}
+      {selected.missing.length > 0 && <p><strong>Details to confirm</strong> {selected.missing.join(', ')}</p>}
+      {groups(selectedFindings).map(([group, items]) =>
+        <details className="professional-group" key={group}><summary>{group} ({items.length})</summary>
+          <FindingList values={items} caseId={caseId} save={save} busy={action.busy} /></details>)}
+      {related.length > 0 && <details className="professional-source"><summary>Related records and clauses</summary>
+        <ul className="professional-list">{related.slice(0, 5).map((item, i) => <li key={item.title + i}>
+          <strong>{item.title}</strong><p>{item.explanation}</p>{item.sources.map(source =>
+            <Passage key={source.id + source.quote} source={source} caseId={caseId} />)}</li>)}</ul></details>}
+      {canEdit && <details><summary>Manage document</summary><div className="professional-options">
+        <button className="text-link" type="button" disabled={action.busy} onClick={() => void action.run(async () => {
+          await phase2.retryExtraction(caseId, selected.id)
+          setRaw(await phase2.document(caseId, selected.id))
+          resource.retry()
+        }, 'Extraction retried.')}>Retry extraction</button>
+        <button className="text-link" type="button" onClick={() => setRemoval(selected.id)}>Remove document</button></div></details>}
+    </section>}
+    </div>
+    {compared.length > 0 && <section className="panel detail-panel" id="pro-document-comparison"><h2>Document comparison</h2><p>{compared.map(id => files.find(file => file.id === id)?.name).filter(Boolean).join(' · ')}</p>
       {!comparisons.length && <p>No comparable fact was established for these records. Check whether they refer to the same parties, event and obligation.</p>}
       <ul className="professional-list">{comparisons.map((item, index) => <li key={index}><strong>{item.title} · {item.status}</strong>
-        <p>{item.explanation}</p><div className="professional-compare">{item.sources.map(source => <Passage key={source.id + source.quote} source={source} caseId={caseId} />)}</div>
+        <p>{item.explanation}</p><div className="pro-pair">{item.sources.map(source => <div key={source.id + source.quote}>
+          <strong>{source.title}</strong><blockquote>{source.quote}</blockquote><Passage source={source} caseId={caseId} /></div>)}</div>
       </li>)}</ul>
-    </section>}
-    {selected && <section className="panel detail-panel"><h2>{selected.name}</h2>
-      <p>{selected.category} · {selected.origin} · {selected.extraction}</p><p>{selected.summary}</p><p className="muted">{selected.limitation}</p>
-      {selected.warnings.map(item => <p key={item}>{item}</p>)}
-      <div className="phase-actions">
-        <a className={link} href={'/api/cases/' + caseId + '/documents/' + selected.id + '/download'}>Download original</a>
-        <button className={link} type="button" onClick={() => void action.run(async () => {
-          setRaw(await phase2.document(caseId, selected.id))
-          setSourceError('')
-        })}>Inspect extracted passages</button>
-        {canEdit && <details><summary>Manage document</summary><div className="professional-options">
-          <button className="text-link" type="button" disabled={action.busy} onClick={() => void action.run(async () => {
-            await phase2.retryExtraction(caseId, selected.id); setRaw(undefined); resource.retry()
-          }, 'Extraction retried.')}>Retry extraction</button>
-          <button className="text-link" type="button" onClick={() => setRemoval(selected.id)}>Remove document</button></div></details>}
-      </div>
-      {sourceDocument && sourceError && <p role="alert">{sourceError}</p>}
-      {sourceDocument && raw?.id === sourceDocument && !raw.passages.some(part => part.id === requestedPassage) &&
-        <p className="muted">This passage is unavailable in the current extraction.</p>}
-      {raw?.id === selected.id && <details open><summary>Extracted text</summary>
-        {raw.passages.length ? <ul className="professional-list">{raw.passages.map(part => <li key={part.id} id={'professional-passage-' + part.id}
-          className={requestedPassage === part.id ? 'professional-highlight' : undefined}>
-          <strong>{part.kind} {part.position} · {part.method}</strong><blockquote>{part.text}</blockquote>
-        </li>)}</ul> : <p>No text was extracted from this record.</p>}</details>}
-      {selected.missing.length > 0 && <p>Review or supply · {selected.missing.join(', ')}</p>}
-      {groups(value.findings.filter(item => item.source.document_id === selected.id && item.group !== 'Material facts')).map(([group, items]) =>
-        <details className="professional-group" key={group}><summary>{group}</summary><FindingList values={items} caseId={caseId} save={save} busy={action.busy} /></details>)}
     </section>}
     <ActionDialog title="Remove this document?" open={!!removal} danger confirmLabel="Remove document" busy={action.busy} error={action.error}
       onClose={() => setRemoval('')} onConfirm={() => void action.run(async () => {

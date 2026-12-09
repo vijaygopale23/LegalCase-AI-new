@@ -1,3 +1,5 @@
+from collections import defaultdict
+
 from ..workbench.inquiry_types import Inquiry
 
 
@@ -28,20 +30,36 @@ def investigation_sections(value: Inquiry) -> dict[str, str]:
     if value.gaps:
         summary.append("First investigation priority: " + value.gaps[0].title + ". " + value.gaps[0].action)
     add("Executive summary", summary or ["Review the source-linked findings and coverage below."])
-    add("Reported background", [value.summary or "The current sharing scope or case record has no accessible reported background."])
+    add("Reported background", [value.summary or "The current sharing scope or case record has no accessible reported background."], 1300)
+    material = [row for row in value.findings if row.issue_ids or row.professional.review]
+    material.sort(key=lambda row: (row.status != "conflicting", not bool(row.qualifying), not bool(row.professional.review),
+                                  not bool(row.supports)))
     add("Evidence verification", (f"{row.claim.description} · {row.character} · {row.status.replace('_', ' ')}. "
         f"{row.explanation} Source: {refs(row.claim.sources)}"
         + (" Support: " + refs([source for item in row.supports for source in item.sources]) if row.supports else "")
         + (" Opposing: " + refs([source for item in row.conflicts for source in item.sources]) if row.conflicts else "")
         + (" Qualifying: " + refs([source for item in row.qualifying for source in item.sources]) if row.qualifying else "")
-        for row in value.findings), 3500)
-    issues = {item.id: item for item in value.issues}
-    add("Argument–Evidence Matrix", (f"{issues[row.issue_id].question} {row.party} · {row.character}. "
-        f"{row.proposition} · {row.assessment.replace('_', ' ')}. {row.limitations} "
-        f"Supporting: {refs(row.supporting) or 'No independent support identified'}. "
-        f"Opposing: {refs(row.opposing) or 'No opposing record identified'}. "
-        + ("Qualifying: " + refs(row.qualifying) + ". " if row.qualifying else "")
-        + f"Missing: {', '.join(row.missing) or 'Review original sources'}." for row in value.arguments), 3600)
+        for row in (material or value.findings)[:12]), 3500)
+    arguments = defaultdict(list)
+    for row in value.arguments:
+        arguments[row.issue_id].append(row)
+
+    def issue_rows():
+        for issue in value.issues:
+            rows = arguments[issue.id]
+            if not rows:
+                continue
+            support = [source for row in rows for source in row.supporting]
+            opposing = [source for row in rows for source in row.opposing]
+            qualifying = [source for row in rows for source in row.qualifying]
+            statements = " / ".join(dict.fromkeys(row.proposition for row in rows[:3]))
+            yield (f"{issue.question} {statements}. {issue.assessment} "
+                   f"Supporting: {refs(support) or 'No independent support identified'}. "
+                   f"Opposing: {refs(opposing) or 'No opposing record identified'}. "
+                   + ("Qualifying: " + refs(qualifying) + ". " if qualifying else "")
+                   + f"Missing: {', '.join(issue.missing) or 'Review original sources'}.")
+
+    add("Argument–Evidence Matrix", issue_rows(), 3600)
     add("Contradictions and discrepancies", (f"{row.title} · {row.kind.replace('_', ' ')}. "
         f"{row.first.statement} ({refs(row.first.sources)}) / {row.second.statement} ({refs(row.second.sources)}). "
         f"{row.significance} {row.action}" for row in value.comparisons), 2200)

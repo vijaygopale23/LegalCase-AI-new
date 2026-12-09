@@ -155,10 +155,14 @@ def topic_material(retrieval, keys) -> dict[str, list[Passage]]:
             result = retrieval.search(topic.query, source_keys=(topic.source,), sections=(topic.section,))
         except (OSError, RuntimeError, ValueError, TypeError, AttributeError):
             continue
-        passages = [item for item in result.passages if item.source_key == topic.source and item.section == topic.section
-                    and checked_passage(item) and item.checksum and item.retrieved_on
-                    and (not item.effective_on or item.effective_on <= date.today())
-                    and re.search(topic.anchor, " ".join(item.text.split()), re.I)]
+        def supports(item):
+            return (item.source_key == topic.source and item.section == topic.section and checked_passage(item)
+                    and item.checksum and item.retrieved_on and (not item.effective_on or item.effective_on <= date.today())
+                    and re.search(topic.anchor, " ".join(item.text.split()), re.I))
+
+        passages = [item for item in result.passages if supports(item)]
+        if not passages and getattr(result, "version", "") and hasattr(retrieval, "scoped_passages"):
+            passages = [item for item in retrieval.scoped_passages(topic.source, topic.section) if supports(item)]
         if passages:
             matches[key] = passages
     return matches
@@ -208,17 +212,25 @@ def value_of(number, unit) -> int:
     return WORDS[number.lower()] * UNITS[unit.lower()]
 
 
-def commission_band(material: dict, amount: Decimal | None) -> str:
-    if amount is None or not all(material.get(key) for key in ("district", "state", "national")):
-        return ""
+def commission_thresholds(material: dict) -> tuple[int, int] | None:
+    if not all(material.get(key) for key in ("district", "state", "national")):
+        return None
     district = re.search(r"does not exceed\s+" + BAND, material["district"][0].text, re.I)
     national = re.search(r"consideration,?\s+exceeds\s+" + BAND, material["national"][0].text, re.I)
     state_bounds = list(re.finditer(BAND, material["state"][0].text, re.I))
     if not district or not national or len(state_bounds) != 2:
-        return ""
+        return None
     lower, upper = value_of(*district.groups()), value_of(*national.groups())
     if [value_of(*item.groups()) for item in state_bounds] != [lower, upper] or lower >= upper:
+        return None
+    return lower, upper
+
+
+def commission_band(material: dict, amount: Decimal | None) -> str:
+    thresholds = commission_thresholds(material) if amount is not None else None
+    if not thresholds:
         return ""
+    lower, upper = thresholds
     return "District Consumer Commission" if amount <= lower else "State Consumer Commission" if amount <= upper else "National Consumer Commission"
 
 

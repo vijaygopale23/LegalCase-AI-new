@@ -29,6 +29,7 @@ def discrepancies(findings: list[Finding]) -> list[Discrepancy]:
                     found[key].first.sources = unique_sources([*found[key].first.sources, *row.claim.sources])
                 else:
                     found[key] = Discrepancy(id=key, title="Physical damage allegation and technical examination", kind="unresolved_discrepancy",
+                        comparison_type="scope",
                         first=link(row.claim), second=candidate,
                         reason="The examination reports a different observation within its stated scope. The suspicion and the reported condition do not establish the cause on their own.",
                         action="Compare device identification, examination dates, test scope and any supporting photographs.")
@@ -51,7 +52,9 @@ def discrepancies(findings: list[Finding]) -> list[Discrepancy]:
                 issue.second.sources = unique_sources([*issue.second.sources, *second.sources])
             else:
                 found[key] = Discrepancy(id=key, title=f"Different {a.attribute.replace('_', ' ')} for {EVENTS[a.event].lower()}",
-                    kind="direct_conflict", first=first.model_copy(deep=True), second=second.model_copy(deep=True),
+                    kind="direct_conflict", comparison_type="date" if a.attribute == "date" else
+                    "numeric" if a.attribute in ("amount", "agreed_amount", "obligation_amount", "obligation_window", "warranty") else "direct",
+                    first=first.model_copy(deep=True), second=second.model_copy(deep=True),
                     reason="The sources give incompatible values for a comparable detail. Neither source establishes which account is correct.",
                     action="Check the original records and clarify whether they refer to the same transaction or occurrence.")
     external = [row.claim for row in findings if row.claim.atom.attribute == "external_condition"]
@@ -66,6 +69,7 @@ def discrepancies(findings: list[Finding]) -> list[Discrepancy]:
                 found[key].first.sources = unique_sources([*found[key].first.sources, *first.sources])
             else:
                 found[key] = Discrepancy(id=key, title="Visible condition and possible physical damage", kind="unresolved_discrepancy",
+                    comparison_type="scope",
                     first=link(first), second=link(other),
                     reason="A visual inspection can miss internal damage. The two accounts could also describe different inspections.",
                     action="Ask for the location and nature of any damage, diagnostic findings, inspection dates and photographs.")
@@ -166,8 +170,10 @@ def evidence_gaps(kind: str, findings: list[Finding], issues: list[Discrepancy],
     gaps = []
     decisive_fields = {"warranty": "conditions", "diagnosis": "observations", "decision": "status", "repairs": "amount",
                        "deposit": "deposit_amount"}
-    reviewed_records = {file.reading.kind for file in files if file.review not in ("changed", "needs_review") and any(
-        item.key == decisive_fields.get(file.reading.kind) for item in file.reading.findings
+    reviewed_records = {file.reading.kind for file in files if file.extraction == "complete" and
+        file.review not in ("changed", "needs_review") and any(
+        item.key == decisive_fields.get(file.reading.kind) or
+        (file.reading.kind == "diagnosis" and item.key == "technical_conclusion") for item in file.reading.findings
     )}
     rows = [row for row in findings if row.status in ("unverified", "needs_clarification", "partially_supported", "conflicting")]
 
@@ -194,11 +200,20 @@ def evidence_gaps(kind: str, findings: list[Finding], issues: list[Discrepancy],
                 "Request the complete diagnostic report and dated inspection photographs.", damage or defect,
                 question="Could internal damage exist even if the initial inspection recorded no visible impact?" if issues else
                          "What did the technician find when testing the reported fault?")
+        if damage and "diagnosis" in reviewed_records and not any(
+                file.reading.kind == "diagnosis" and any(re.search(r"manufacturer|authori[sz]ed service|company inspection", field.value, re.I)
+                for field in file.reading.findings if field.key in ("parties", "technical_scope")) for file in files):
+            add("Provider’s original basis for the damage allegation", "Scope of the warranty decision",
+                "A technical report is available. It may be separate from the inspection the company relied on.",
+                "Ask the provider to identify the original inspection, the specific finding and any dated photographs.", damage)
         if defect and defect.claim.atom.attribute == "onset":
             add("When the defect began", "Reported defect onset",
                 "The service visit shows when a problem was reported or inspected. The start date needs a separate dated source.",
                 "Find the first dated service request or message describing the defect.", defect, priority="Recommended")
-        if re.search(r"refund|replacement", outcome, re.I) and coverage and "decision" not in reviewed_records:
+        final_decision = any(file.reading.kind == "decision" and any(
+            field.key == "status" and re.search(r"\b(?:final decision|final determination|final denial|we have concluded)\b",
+                                               field.value, re.I) for field in file.reading.findings) for file in files)
+        if re.search(r"refund|replacement", outcome, re.I) and coverage and not final_decision:
             add("Written position on the requested remedy", coverage.claim.description,
                 "The available account leaves the company’s written position on the requested remedy unclear.",
                 "Ask for a dated response to the replacement or refund request.", coverage, priority="Recommended")

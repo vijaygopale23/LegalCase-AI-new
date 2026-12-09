@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass
-from itertools import combinations
+from itertools import combinations, product
 
 from pydantic import BaseModel
 from typing import Literal
@@ -131,8 +131,15 @@ def checklist_for(files: list[AnalyzedFile], requirements: list[Requirement]) ->
         status = ("available" if complete else "needs_review" if matches and all(
             file.review in ("needs_review", "changed") for file in matches
         ) else "partial" if matches else "missing")
+        instruction = rule.instruction
+        if status == "needs_review":
+            instruction = "Review the extracted reading against the original. Keep a note of any correction."
+        elif status == "partial":
+            missing = list(dict.fromkeys(label for file in matches for label in file.reading.missing))
+            instruction = ("Check the uploaded record for " + ", ".join(missing[:4]) + "." if missing else
+                           "Inspect the incomplete extraction or retry it with a clearer record.")
         items.append(ChecklistItem(key=rule.key, title=rule.title, reason=rule.reason, priority=rule.priority, status=status,
-                                   sources=[file.reading.source for file in matches if file.reading.source], instruction=rule.instruction))
+                                   sources=[file.reading.source for file in matches if file.reading.source], instruction=instruction))
     return items
 
 
@@ -156,11 +163,11 @@ def next_question(context, kind, text, outcome, items, files, skipped, conflicts
     missing = {item.key for item in items if item.status != "available"}
     proposed = []
     if kind == "warranty":
-        if "warranty" in missing and "warranty_terms" not in handled:
+        if "warranty" in missing and not {"warranty_terms", "prep_warranty"} & handled:
             proposed.append((1.0, clarification("prep_warranty", "Do you have the complete manufacturer’s warranty terms?",
                 "The terms describe what is covered and which exclusions the manufacturer may rely on.", "choice", YES)))
         photos = any("condition" in file.reading.matches for file in files)
-        if ("diagnosis" in missing or ("photos" in missing and not photos)) and "diagnosis" not in handled:
+        if ("diagnosis" in missing or ("photos" in missing and not photos)) and not {"diagnosis", "prep_diagnosis"} & handled:
             relevant = (DAMAGE.search(text) or "photos" in missing)
             if relevant:
                 options = (["Photographs", "Neither", "Not sure"] if "diagnosis" not in missing else
@@ -168,7 +175,7 @@ def next_question(context, kind, text, outcome, items, files, skipped, conflicts
                            ["Diagnostic report", "Photographs", "Both", "Neither", "Not sure"])
                 proposed.append((.91, clarification("prep_diagnosis", "Has the company provided a written diagnostic report or photographs supporting its damage allegation?",
                     "The inspection findings may clarify what damage was observed and how it relates to the reported defect.", "choice", options)))
-        if "decision" in missing and not DENIED.search(text) and "decision" not in handled:
+        if "decision" in missing and not DENIED.search(text) and not {"decision", "prep_decision"} & handled:
             proposed.append((.85, clarification("prep_decision", "Did the company give you its warranty decision in writing?",
                 "A written response records the stated decision and any reason or exclusion.", "choice", YES)))
         if not outcome and not OUTCOME.search(text):
@@ -182,13 +189,13 @@ def next_question(context, kind, text, outcome, items, files, skipped, conflicts
         if "agreement" in missing and "agreement" not in handled:
             proposed.append((1, clarification("prep_agreement", "Do you have the signed rental agreement with the deposit and refund terms?",
                 "The agreement may record the deposit, when it should be returned and which deductions were agreed.", "choice", YES)))
-        if "payment" not in handled and not any(
+        if not {"payment", "prep_deposit"} & handled and not any(
             AMOUNT.search(part) and re.search(r"\b(?:paid|payment|deposit amount|deposit of|security deposit:)\b", part, re.I)
             for part in re.split(r"[\n.!?]", text)
         ) and "deposit" in missing:
             proposed.append((.92, clarification("prep_deposit", "How much did you pay as a security deposit?",
                 "This is the amount to compare with your receipt, any refund and the landlord’s deductions.", "amount")))
-        if "handover" not in handled and "handover" in missing and not any(
+        if not {"handover", "prep_handover"} & handled and "handover" in missing and not any(
             HANDOVER.search(part) and DATE.search(part) for part in re.split(r"[\n.!?]", text)
         ):
             proposed.append((.89, clarification("prep_handover", "When did you return the keys or hand over the property?",
@@ -248,6 +255,53 @@ def invoice_differences(files: list[AnalyzedFile]) -> list[CrossFinding]:
     return results
 
 
+def document_relationships(files: list[AnalyzedFile]) -> list[CrossFinding]:
+    rules = (
+        ("invoice", "job", "Purchase and service records", "One record shows the transaction. The other records the symptoms and service history."),
+        ("invoice", "warranty", "Invoice and warranty terms", "The invoice records the purchase and any stated duration. Use the terms for conditions and exclusions."),
+        ("job", "diagnosis", "Initial service and technical examination", "Compare the initial observations with the later tests and their recorded limits."),
+        ("decision", "diagnosis", "Warranty decision and technical findings", "Compare the provider’s stated reason with the examiner’s observations and the examination scope."),
+        ("correspondence", "diagnosis", "Correspondence and technical findings", "The correspondence records the exchange. The examination may address a technical question raised there."),
+        ("warranty", "decision", "Exclusion and warranty decision", "Compare the written decision with the wording and conditions of the applicable exclusion."),
+        ("warranty", "diagnosis", "Warranty terms and the technical examination", "Compare the recorded examination with the conditions of the exclusion. Check which warranty version applies."),
+        ("agreement", "deposit", "Contractual deposit and recorded payment", "The agreement records the amount due and the receipt records payment. Confirm that both concern the same property."),
+    )
+    result = []
+    for first, second, title, explanation in rules:
+        left = [file for file in files if file.reading.kind == first and file.reading.source]
+        right = [file for file in files if file.reading.kind == second and file.reading.source]
+        for a, b in product(left[:6], right[:6]):
+            fields = [{item.key: item for item in file.reading.findings} for file in (a, b)]
+            serials = [row.get("serial") for row in fields]
+            if all(serials) and serials[0].value.casefold() != serials[1].value.casefold():
+                continue
+            products = [PRODUCT.search(row["product"].value) if "product" in row else None for row in fields]
+            if all(products) and products[0][0].casefold() != products[1][0].casefold():
+                continue
+            priorities = {
+                "invoice": ("purchase_amount", "serial"), "job": ("observations", "visit_date"),
+                "warranty": ("warranty_exclusion", "conditions"), "diagnosis": ("technical_conclusion", "observations"),
+                "decision": ("damage", "status"), "correspondence": ("damage", "status"),
+                "agreement": ("deposit_amount", "refund"), "deposit": ("deposit_amount", "payment_date"),
+            }
+            sources = []
+            for kind, file, row in ((first, a, fields[0]), (second, b, fields[1])):
+                sources.append(next((row[key].source for key in priorities[kind] if key in row), file.reading.source))
+            if not all(serials) and not all(products) and first == "correspondence" and not any(key in fields[0] for key in ("damage", "status")):
+                continue
+            state = "context"
+            if first == "agreement" and all("deposit_amount" in row for row in fields):
+                values = [normalize_amount(row["deposit_amount"].value) for row in fields]
+                if values[0] and values[0] == values[1]:
+                    title_for_pair, state = "Matching recorded deposit amount", "consistent"
+                else:
+                    title_for_pair = title
+            else:
+                title_for_pair = title
+            result.append(CrossFinding(label=title_for_pair, state=state, detail=explanation, sources=sources))
+    return result
+
+
 def compare_files(files: list[AnalyzedFile], items: list[ChecklistItem], conflicts: list[Conflict]) -> list[CrossFinding]:
     findings = []
     visible = [(file, field) for file in files if file.reading.kind == "job" for field in file.reading.findings
@@ -265,25 +319,7 @@ def compare_files(files: list[AnalyzedFile], items: list[ChecklistItem], conflic
             findings.append(CrossFinding(label=f"Different {item.first.attribute} for {item.first.event}", state="potential_conflict",
                 detail=f"The documents record {item.first.value} and {item.second.value}. Check that they concern the same event and compare the originals.",
                 sources=[item.first.source, item.second.source]))
-    for first, second, label, detail in (
-        ("invoice", "warranty", "Invoice and warranty terms", "Compare the purchase record’s warranty statement with the stated coverage and exclusions."),
-        ("invoice", "job", "Purchase and service records", "Compare the product and purchase date with the identifiers and inspection dates on the job sheet."),
-        ("agreement", "deposit", "Agreement and deposit payment", "Compare the agreed deposit amount with the amount acknowledged in the receipt."),
-    ):
-        primary = next((file for file in files if file.reading.kind == first), None)
-        related = next((file for file in files if file.reading.kind == second), None)
-        if primary and related and primary.reading.source and related.reading.source:
-            values = []
-            if first == "agreement":
-                values = [next((field for field in file.reading.findings if field.key == "deposit_amount"), None) for file in (primary, related)]
-            if values and all(values):
-                first_amount = normalize_amount(values[0].value)
-                if first_amount and first_amount == normalize_amount(values[1].value):
-                    findings.append(CrossFinding(label="Matching recorded deposit amount", state="consistent",
-                        detail=f"Both records state a deposit of {values[0].value}. The signed agreement and receipt serve different purposes.",
-                        sources=[field.source for field in values]))
-                    continue
-            findings.append(CrossFinding(label=label, state="context", detail=detail, sources=[primary.reading.source, related.reading.source]))
+    findings.extend(document_relationships(files)[:12])
     missing = [item.title for item in items if item.priority == "important" and item.status != "available"]
     if len(files) > 1 and missing:
         findings.append(CrossFinding(label="Supporting records to complete", state="missing",

@@ -23,8 +23,50 @@
 .inquiry-map-selected { outline: 3px solid #477452; outline-offset: 1px; }
 .inquiry-map-full { isolation: isolate; position: fixed; inset: 0; z-index: 200; overflow: auto; background: #fcfdf9; }
 .inquiry-map-full .inquiry-map-canvas { height: 64vh; }
+.pro-graph-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; }
+.pro-graph-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(205px, 24%); gap: 13px; }
+.pro-graph-workspace.pro-graph-expanded { grid-template-columns: minmax(0, 1fr); }
+.pro-graph-workspace .inquiry-map-details[hidden] { display: none; }
+.pro-graph-workspace .inquiry-map-canvas { height: clamp(450px, 66vh, 730px); margin: 0; background: #f6f8fb; }
+.pro-graph-workspace .inquiry-map-canvas .react-flow { --xy-background-color: #f6f8fb; }
+.pro-graph-workspace .inquiry-map-details { margin: 0; padding: 14px; border: 1px solid #d8e1e8; border-radius: 10px; min-width: 0;
+  max-height: clamp(450px, 66vh, 730px); overflow: auto; overflow-wrap: anywhere; display: grid; align-content: start; gap: 8px; }
+.pro-graph-workspace .inquiry-map-details { align-self: start; }
+.pro-graph-workspace .inquiry-map-details h3 { font-weight: 700; font-size: 1.05rem; }
+.pro-graph-category { font-size: .8rem; font-weight: 720; color: #365381; text-transform: capitalize; }
+.inquiry-map-canvas .inquiry-map-node { color: white; border: 1px solid #ffffff44; border-radius: 11px; box-shadow: 0 4px 14px #22385126; }
+.inquiry-map-canvas .inquiry-map-node.selected { outline: 4px solid #5b7bd1; outline-offset: 4px; }
+.pro-graph-card { display: flex; align-items: center; gap: 9px; width: 100%; height: 100%; padding: 9px 12px; font-size: 16px; line-height: 1.25; font-weight: 700; }
+.pro-graph-root .pro-graph-card { font-size: 17px; font-weight: 800; }
+.react-flow__node.pro-graph-root { outline: 4px double #d8ddff; box-shadow: 0 6px 17px #24347555; }
+.react-flow__node.inquiry-map-node.selected { outline: 3px solid #466da3; outline-offset: 3px; }
+.pro-graph-card svg { flex-shrink: 0; }
+.pro-graph-card > span { min-width: 0; }
+.pro-graph-card > span > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pro-graph-card .react-flow__handle { opacity: 0; pointer-events: none; }
+.pro-graph-related { display: grid; gap: 6px; margin-block: 6px; }
+.pro-graph-related button { text-align: left; }
+.pro-graph-legend { display: flex; flex-wrap: wrap; gap: 9px 18px; align-items: center; margin-block: 9px; font-size: .8rem; color: #415168; }
+.pro-graph-legend span { display: flex; gap: 6px; align-items: center; }
+.pro-graph-legend i { width: 21px; border-top: 3px solid #4d8877; }
+.pro-graph-legend span:nth-child(2) i { border-top-style: dashed; border-color: #926420; }
+.pro-graph-legend span:nth-child(3) i { border-top-style: dashed; border-color: #b04760; }
+.pro-graph-legend span:nth-child(4) i { border-color: #255896; }
+.pro-node-legend { display: flex; flex-wrap: wrap; gap: 5px; }
+.pro-node-legend span { color: white; font-weight: 650; font-size: .8rem; border-radius: 25px; padding: 3px 8px; }
+.pro-graph-workspace + .pro-graph-legend { margin-block: 9px; }
+.inquiry-map-panel .inquiry-filters :is(input, select) { min-height: 42px; border: 1px solid #9eb0bb; border-radius: 8px; padding: 6px 9px; background: #fff; }
+.inquiry-map-canvas .react-flow__minimap { width: 128px; height: 91px; bottom: 5px; right: 6px; }
+.inquiry-map-canvas .react-flow__minimap svg { width: 100%; height: 100%; }
+@media (max-width: 1060px) {
+  .pro-graph-workspace { grid-template-columns: minmax(0, 1fr); }
+  .pro-graph-workspace .inquiry-map-details { max-height: none; }
+}
 @media (max-width: 550px) {
   .inquiry-filters label { flex: 1 1 100%; }
   .inquiry-filters select { width: 100%; }
   .inquiry-map-canvas { min-height: 330px; }
+  .pro-graph-workspace .inquiry-map-canvas { height: 400px; }
+  .inquiry-map-canvas .react-flow__minimap { width: 100px; height: 72px; }
+  .pro-graph-browse summary { min-height: 44px; }
 }

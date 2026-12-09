@@ -1,37 +1,54 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { CitizenStatus, CitizenSurface, RecordsReady } from '../citizen-ui'
 import { useResource } from '../resources'
 import { Feedback, ResourceState } from '../ui'
 import { ActionFeedback, useAction } from '../workbench/common'
 import { preparationApi } from './api'
-import type { ChecklistItem } from './api'
+import type { ChecklistItem, Clarification } from './api'
 import './styles.css'
 
 export const checklistLabels = { available: 'Available', missing: 'Missing', partial: 'Partial', needs_review: 'Needs Review' }
 
 function Checklist({ caseId, items, complete, total }: { caseId: string; items: ChecklistItem[]; complete: number; total: number }) {
-  const [filter, setFilter] = useState('all')
-  const visible = items.filter(item => filter === 'all' || (filter === 'available' ? item.status === 'available' : item.status === 'missing'))
-  return <section className="panel detail-panel">
-    <div className="readiness-heading"><h2>Personalized document checklist</h2>
-      <label>Show<select value={filter} onChange={event => setFilter(event.target.value)}>
-        <option value="all">All</option><option value="available">Available</option><option value="missing">Missing</option>
-      </select></label></div>
-    <label className="readiness-progress">Preparation completeness <strong>{complete} of {total} relevant records available</strong>
-      <progress value={complete} max={total || 1} /></label>
-    <p className="muted">Availability reflects the extracted record and your review. Check originals for completeness and authenticity.</p>
-    {visible.length ? <ul className="readiness-list">{visible.map(item => <li key={item.key}>
-      <div className="readiness-heading"><strong>{item.title}</strong><span className="muted">{item.priority[0].toUpperCase() + item.priority.slice(1)} · {checklistLabels[item.status]}</span></div>
+  const groups = [
+    { title: 'Needs review', items: items.filter(item => item.status === 'partial' || item.status === 'needs_review') },
+    { title: 'Missing', items: items.filter(item => item.status === 'missing') },
+    { title: 'Available', items: items.filter(item => item.status === 'available') },
+  ]
+  const documentPath = '/citizen/cases/' + caseId + '/documents'
+  return <CitizenSurface title="Your document checklist">
+    <RecordsReady count={complete} total={total} />
+    {groups.filter(group => group.items.length > 0).map(group => <section key={group.title} className="cit-check-group">
+      <h3>{group.title} <span>({group.items.length})</span></h3>
+      <ul className="readiness-list">{group.items.map(item => <li key={item.key}>
+      <div className="readiness-heading"><strong>{item.title}</strong><CitizenStatus tone={item.status === 'available' ? 'good' : 'attention'}>{checklistLabels[item.status]}</CitizenStatus></div>
       <p>{item.reason}</p>
-      <p className="muted">{item.instruction}</p>
+      {item.status !== 'available' && <p className="muted">{item.instruction}</p>}
       {item.sources.length > 0 && <ul className="readiness-source-links">{item.sources.map(source =>
-        <li key={source.document_id}><Link className="text-link" to={'/citizen/cases/' + caseId + '/documents?' + new URLSearchParams({
+        <li key={source.document_id + ':' + source.passage_id}><Link className="text-link" to={documentPath + '?' + new URLSearchParams({
           document: source.document_id ?? '', passage: source.passage_id ?? '',
         })}>{source.title}</Link></li>)}</ul>}
-      {item.status !== 'available' && <Link className="button button-outline button-small" to={'/citizen/cases/' + caseId + '/documents?requirement=' + encodeURIComponent(item.key) + '#document-upload'}>Upload evidence</Link>}
-    </li>)}</ul> : <p className="muted">No documents match this filter.</p>}
-  </section>
+      {item.status === 'missing' && <Link className="button button-outline button-small" to={documentPath + '?requirement=' + encodeURIComponent(item.key) + '#document-upload'}>Add record</Link>}
+    </li>)}</ul></section>)}
+  </CitizenSurface>
+}
+
+function Choices({ question, previous = '' }: { question: Clarification; previous?: string }) {
+  const multiple = question.key === 'prep_diagnosis' && question.options.includes('Both')
+  const [answers, setAnswers] = useState(previous === 'Both' ? ['Diagnostic report', 'Photographs'] : previous ? [previous] : [])
+  return <div className="cit-answer-choices">
+    {question.options.filter(option => !multiple || option !== 'Both').map(option => {
+      if (!multiple) return <label key={option}><input type="radio" name="answer" value={option} defaultChecked={option === previous} required />{option}</label>
+      const exclusive = option === 'Neither' || option === 'Not sure'
+      return <label key={option}><input type="checkbox" checked={answers.includes(option)} onChange={event => {
+        if (!event.target.checked) setAnswers(answers.filter(answer => answer !== option))
+        else setAnswers(exclusive ? [option] : [...answers.filter(answer => answer !== 'Neither' && answer !== 'Not sure'), option])
+      }} />{option}</label>
+    })}
+    {multiple && <input type="hidden" name="answer" value={answers.length > 1 ? 'Both' : answers[0] ?? ''} />}
+  </div>
 }
 
 export function CitizenPreparation({ caseId }: { caseId: string }) {
@@ -41,6 +58,7 @@ export function CitizenPreparation({ caseId }: { caseId: string }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const moveFocus = useRef(false)
   const [editing, setEditing] = useState('')
+  const [validation, setValidation] = useState('')
   const data = result.data
   const question = data?.question
 
@@ -56,6 +74,8 @@ export function CitizenPreparation({ caseId }: { caseId: string }) {
   function save(event: FormEvent<HTMLFormElement>, key: string, previous?: string) {
     event.preventDefault()
     const value = String(new FormData(event.currentTarget).get('answer') ?? '').trim()
+    if (!value) { setValidation('Choose an answer or skip the question.'); return }
+    setValidation('')
     void action.run(async () => {
       result.setData(await preparationApi.answer(caseId, key, previous === undefined ? 'answer' : 'correct', value, previous))
       setEditing('')
@@ -64,17 +84,17 @@ export function CitizenPreparation({ caseId }: { caseId: string }) {
   }
 
   return <div className="phase-stack">
-    <section className="panel detail-panel">
-      <h2 ref={heading} tabIndex={-1}>Adaptive clarification questions</h2>
+    <CitizenSurface className="cit-question">
+      <div className="cit-section-title"><h2 ref={heading} tabIndex={-1}>Clarify your case</h2>
+        <span className="muted">{data.answers.length} answered{data.skipped.length > 0 && ' · ' + data.skipped.length + ' skipped'}</span></div>
       <ActionFeedback action={action} />
+      {validation && <Feedback error>{validation}</Feedback>}
       {action.error && <button className="button button-outline button-small" onClick={result.retry}>Reload questions</button>}
       {data.urgent ? <Feedback>This case may require prompt help. <Link className="text-link" to="/citizen/legal-aid">Open Legal Aid</Link></Feedback> :
         question ? <form onSubmit={event => save(event, question.key)} key={question.key} className="form-stack workspace-editor">
           <fieldset disabled={action.busy} className="clarification">
             <legend>{question.text}</legend><p className="muted">{question.why}</p>
-            {question.control === 'choice' ? <div className="clarification-options">{question.options.map(option =>
-              <label key={option} className="check-row"><input type="radio" name="answer" value={option} required />{option}</label>,
-            )}</div> : <label>Your answer{question.control === 'text' ?
+            {question.control === 'choice' ? <Choices question={question} /> : <label>Your answer{question.control === 'text' ?
               <textarea name="answer" rows={3} required maxLength={2200} /> :
               <input type={question.control === 'date' ? 'date' : 'text'} name="answer" required inputMode={question.control === 'amount' ? 'decimal' : undefined}
                 placeholder={question.control === 'amount' ? 'Amount in rupees' : undefined} />}</label>}
@@ -82,6 +102,7 @@ export function CitizenPreparation({ caseId }: { caseId: string }) {
           <div className="phase-actions"><button type="submit" className="button button-primary" disabled={action.busy}>
             {action.busy ? 'Saving…' : 'Continue'}</button>
             <button type="button" className="button button-outline" disabled={action.busy} onClick={() => void action.run(async () => {
+              setValidation('')
               result.setData(await preparationApi.answer(caseId, question.key, 'skip'))
               moveFocus.current = true
             }, 'Question skipped.')}>Skip</button></div>
@@ -98,7 +119,7 @@ export function CitizenPreparation({ caseId }: { caseId: string }) {
       </details>
       {data.skipped.length > 0 && <button className="text-link workspace-editor" disabled={action.busy} type="button"
         onClick={() => void action.run(async () => result.setData(await preparationApi.restore(caseId)), 'Skipped questions restored.')}>Revisit skipped questions ({data.skipped.length})</button>}
-    </section>
+    </CitizenSurface>
     <Checklist caseId={caseId} items={data.checklist} complete={data.complete} total={data.total} />
   </div>
 }

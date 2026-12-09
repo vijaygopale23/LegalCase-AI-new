@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from ..intelligence.provider import fingerprint
 from ..workbench.types import Source
 from .decoder import AMOUNT
+from .reading import read_document
 
 OFFICIAL_SAMPLE = "6122c6ecc0e948c5df802b670364e9d3ac892272efbc04702d3af5c5c9a39551"
 OFFICIAL_URL = "https://api.sci.gov.in/supremecourt/2021/21136/21136_2021_4_1501_52425_Judgement_22-Apr-2024.pdf"
@@ -270,7 +271,25 @@ def analyze_two(doc, metadata, passages, origin):
             "evidence": "The record contains observations or supporting information for this dispute.",
             "other": "Review the original to determine its relevance.",
         }[kind]
+        typed = read_document(doc.id, doc.original_name, passages)
+        specialist = {
+            "invoice": ("Recorded purchase details", {"product", "seller", "purchase_amount", "purchase_date", "serial"}),
+            "warranty": ("Warranty coverage and exclusions", {"warranty_period", "warranty_exclusion", "warranty_repair", "warranty_replacement", "conditions"}),
+            "diagnosis": ("Diagnostic findings and limits", {"technical_scope", "technical_conclusion", "observations", "problem", "serial"}),
+            "job": ("Service and inspection details", {"problem", "observations", "status", "repairs", "visit_date"}),
+            "agreement": ("Stated financial terms and obligations", {"rent_amount", "deposit_amount", "obligation", "refund", "notice"}),
+            "decision": ("Recorded warranty decision", {"damage", "status", "conditions"}),
+        }.get(typed.kind)
+        if specialist:
+            group, keys = specialist
+            result = [Extracted(key=fingerprint(doc.id, "reading", item.key, item.source.id, item.value),
+                        group=group, label=item.label, value=item.value, status="Extracted record", source=item.source)
+                      for item in typed.findings if item.key in keys] + result
+            description = typed.summary + " " + typed.supports
+            missing = typed.missing
+            category = typed.category
+        limit = typed.limits if specialist else LIMITS[kind]
     return ProfessionalFile(id=doc.id, name=doc.original_name, kind=kind, category=category,
         extraction=metadata.status if metadata else "unprocessed", origin=origin, created_at=doc.created_at.isoformat(),
-        findings=result[:160], missing=missing, summary=description, limitation=LIMITS[kind],
+        findings=result[:160], missing=missing, summary=description, limitation=LIMITS[kind] if kind in ("judgment", "order") else limit,
         warnings=metadata.warnings if metadata else [])

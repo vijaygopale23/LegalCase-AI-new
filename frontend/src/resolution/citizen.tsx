@@ -1,8 +1,9 @@
 import { ArrowRight } from 'lucide-react'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { request } from '../api'
+import { CitizenStatus, CitizenSurface, ViewSwitch, useCitizenView } from '../citizen-ui'
 import { useResource } from '../resources'
 import { ResourceState } from '../ui'
 import { ActionFeedback, SourceList, useAction } from '../workbench/common'
@@ -31,7 +32,7 @@ type Authority = {
   contact: string; instructions_link: string; instructions: string[]; documents: string[]
   fee: string; deadline: string; limitations: string; sources: Citation[]
 }
-type Preference = { remedy: string; amount: string; justification: string; outcome: string; outcome_note: string; archived: boolean }
+type Preference = { remedy: string; alternatives: string[]; amount: string; justification: string; outcome: string; outcome_note: string; archived: boolean }
 type Workspace = {
   rights: { heading: string; meaning: string; relevance: string; conditions: string; applicability: 'potential' | 'unconfirmed'; sources: Citation[] }[]
   coverage: string; options: Option[]; preference: Preference
@@ -64,13 +65,14 @@ function OfficialSources({ items }: { items: Citation[] }) {
 
 function ActionLink({ action, caseId }: { action: Action; caseId: string }) {
   const base = '/citizen/cases/' + caseId
-  const cls = 'button button-outline button-small'
+  const cls = 'button button-outline'
   if (action.target === 'step') {
     return <button className={cls} type="button" onClick={() => {
       const target = document.getElementById('resolution-step-' + action.key)
-      if (target instanceof HTMLDetailsElement) target.open = true
+      const details = target?.querySelector('details')
+      if (details) details.open = true
       target?.scrollIntoView({ block: 'start' })
-      target?.querySelector('summary')?.focus({ preventScroll: true })
+      target?.querySelector<HTMLElement>('h3')?.focus({ preventScroll: true })
     }}>{action.label}</button>
   }
   if (action.target === 'authority') return <a className={cls} href={'#authority-' + action.key}>{action.label}</a>
@@ -103,20 +105,39 @@ function CopyText({ initial }: { initial: string }) {
   </div>
 }
 
-function RemedyForm({ options, preference, busy, onSave }: { options: Option[]; preference: Preference; busy: boolean
-  onSave: (input: { remedy: string; amount: string | null; justification: string }) => void }) {
+function RemedyForm({ options, preference, busy, detailed, onSave }: { options: Option[]; preference: Preference; busy: boolean; detailed: boolean
+  onSave: (input: { remedy: string; alternatives: string[]; amount: string | null; justification: string }) => void }) {
   const [selection, setSelection] = useState(preference.remedy)
+  const [alternatives, setAlternatives] = useState(preference.alternatives)
   const option = options.find(item => item.key === selection)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const amount = String(form.get('amount') ?? '').trim()
-    onSave({ remedy: selection, amount: amount || null, justification: amount ? String(form.get('justification') ?? '') : '' })
+    onSave({ remedy: selection, alternatives, amount: amount || null, justification: amount ? String(form.get('justification') ?? '') : '' })
   }
   return <form className="form-stack resolution-form" onSubmit={submit}>
-    <label>Preferred outcome<select value={selection} onChange={event => setSelection(event.target.value)}>
-      {options.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
-    </select></label>
+    <fieldset className="cit-remedy-fieldset" disabled={busy}>
+      <legend>Choose a primary outcome</legend>
+      <div className="cit-remedy-grid">{options.map(item => <div key={item.key} className={'cit-remedy' + (item.key === selection ? ' is-selected' : '')}>
+        <label><input type="radio" name="remedy" checked={item.key === selection} onChange={() => {
+          setSelection(item.key)
+          setAlternatives(alternatives.filter(key => key !== item.key))
+        }} /><strong>{item.label}</strong></label>
+        <p>{item.rationale}</p><p className="muted">{item.conditions}</p>
+        <details className="cit-source" open={detailed || undefined}><summary>Evidence and limits</summary>
+          {item.evidence.length > 0 && <p><strong>Records to prepare</strong> {item.evidence.join(', ')}</p>}
+          <p>{item.limitations}</p><p className="muted">{item.review}</p><OfficialSources items={item.sources} />
+        </details>
+      </div>)}</div>
+    </fieldset>
+    {options.length > 1 && <fieldset className="cit-remedy-fieldset" disabled={busy}>
+      <legend>Alternatives if the primary outcome is unavailable</legend>
+      <div className="cit-answer-choices">{options.filter(item => item.key !== selection).map(item => <label key={item.key}>
+        <input type="checkbox" checked={alternatives.includes(item.key)} onChange={event => setAlternatives(event.target.checked
+          ? [...alternatives, item.key] : alternatives.filter(key => key !== item.key))} />{item.label}
+      </label>)}</div>
+    </fieldset>}
     {option?.monetary && <div className="form-columns" key={selection}>
       <label>Claimed amount in rupees <span className="optional-label">Optional</span>
         <input name="amount" type="number" min="0.01" max="10000000000" step="0.01" defaultValue={selection === preference.remedy ? preference.amount : ''} /></label>
@@ -132,18 +153,30 @@ function Instructions({ items }: { items: string[] }) {
   return <ol className="resolution-instructions">{items.map(item => <li key={item}>{item}</li>)}</ol>
 }
 
-function RoadmapStep({ step, caseId, busy, update }: { step: Step; caseId: string; busy: boolean; update: (key: string, state: State) => void }) {
-  return <li className="resolution-milestone">
-    <details id={'resolution-step-' + step.key} className="resolution-step">
-      <summary><strong>{step.title}</strong><span className={'resolution-status ' + step.status}>{stateLabels[step.status]}</span></summary>
+function RoadmapStep({ step, index, caseId, busy, update }: { step: Step; index: number; caseId: string; busy: boolean; update: (key: string, state: State) => void }) {
+  const [open, setOpen] = useState(false)
+  return <li className="cit-milestone" id={'resolution-step-' + step.key}>
+    <span className="cit-step-number" aria-label={'Step ' + (index + 1)}>{index + 1}</span>
+    <div className="cit-step-summary">
+      <div className="evidence-heading"><h3 tabIndex={-1}>{step.title}</h3>
+        <CitizenStatus tone={step.status === 'completed' ? 'good' : step.status === 'in_progress' ? 'info' : 'neutral'}>{stateLabels[step.status]}</CitizenStatus></div>
+      <p>{step.purpose}</p>
+      {step.deadline && <p><strong>Filing time limit</strong> {step.deadline}</p>}
+      {step.output && <p className="muted"><strong>Expected result</strong> {step.output}</p>}
+      <div className="phase-actions">
+        {step.action && step.status !== 'not_applicable' && <ActionLink action={step.action} caseId={caseId} />}
+        {step.key !== 'record' && <label className="resolution-state">Action status <select value={step.status} disabled={busy}
+          onChange={event => update(step.key, event.target.value as State)}>
+          {Object.entries(stateLabels).map(([state, label]) => <option key={state} value={state}>{label}</option>)}
+        </select></label>}
+      </div>
+      <details className="cit-source" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary>Instructions and records</summary>
       <div className="resolution-step-body">
-        <p>{step.purpose}</p>
         <Instructions items={step.instructions} />
         {step.documents.length > 0 && <p><strong>Documents</strong> {step.documents.join(', ')}</p>}
-        <p><strong>Expected result</strong> {step.output}</p>
         {step.prerequisite && <p><strong>Before proceeding</strong> {step.prerequisite}</p>}
         {step.suggested_period && <p><strong>Suggested timing</strong> {step.suggested_period}</p>}
-        {step.deadline && <p><strong>Filing time limit</strong> {step.deadline}</p>}
         {step.tasks.length > 0 && <ul className="resolution-tasks">{step.tasks.map(task => <li key={task.key}>
           <label className="check-row"><input type="checkbox" checked={task.status === 'completed'} disabled={busy}
             onChange={event => update(task.key, event.target.checked ? 'completed' : 'pending')} />{task.title}</label>
@@ -154,16 +187,10 @@ function RoadmapStep({ step, caseId, busy, update }: { step: Step; caseId: strin
         {step.evidence.length > 0 && <details><summary>Case references</summary><SourceList items={step.evidence} caseId={caseId} role="citizen" /></details>}
         <OfficialSources items={step.sources} />
         {step.message && <CopyText key={step.message} initial={step.message} />}
-        <div className="phase-actions">
-          {step.action && <ActionLink action={step.action} caseId={caseId} />}
-          {step.related_action && <ActionLink action={step.related_action} caseId={caseId} />}
-          {step.key !== 'record' && <label className="resolution-state">Action status <select value={step.status} disabled={busy}
-            onChange={event => update(step.key, event.target.value as State)}>
-            {Object.entries(stateLabels).map(([state, label]) => <option key={state} value={state}>{label}</option>)}
-          </select></label>}
-        </div>
+        {step.related_action && <ActionLink action={step.related_action} caseId={caseId} />}
       </div>
     </details>
+    </div>
   </li>
 }
 
@@ -194,55 +221,66 @@ export function CitizenResolution({ caseId }: { caseId: string }) {
   const load = useCallback((signal: AbortSignal) => request<Workspace>(path, 'GET', undefined, signal), [path])
   const resource = useResource(load)
   const action = useAction()
+  const view = useCitizenView()
+  const { hash } = useLocation()
   const result = resource.data
+  const loaded = Boolean(result)
+  useEffect(() => {
+    if (!loaded || !hash) return
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(hash.slice(1))
+      const details = hash.startsWith('#resolution-step-') && target?.querySelector('details')
+      if (details) details.open = true
+      target?.scrollIntoView({ block: 'start' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [loaded, hash])
   if (!result) return <ResourceState label="resolution guidance" error={resource.error} retry={resource.retry} />
   function save(suffix: string, payload: object, message: string) {
     void action.run(async () => resource.setData(await request<Workspace>(path + suffix, 'PUT', payload)), message)
   }
   return <div className="phase-stack citizen-resolution">
     <ActionFeedback action={action} />
-    <section className="panel detail-panel resolution-immediate">
-      <h2>Immediate next action</h2><strong>{result.immediate.title}</strong>
-      <p>{result.immediate.reason}</p><ActionLink action={result.immediate.action} caseId={caseId} />
-      <Link className="text-link" to={'/citizen/cases/' + caseId + '/case-updates?view=share'}>Connect with Advocate</Link>
+    <section className={'cit-next' + (result.immediate.priority === 'urgent' ? ' is-urgent' : '')}>
+      <div><div className="cit-next-label">Recommended next action</div><h2>{result.immediate.title}</h2>
+        <p>{result.immediate.reason}</p></div><ActionLink action={result.immediate.action} caseId={caseId} />
     </section>
-    <section className="panel detail-panel"><h2>Understand Your Legal Rights</h2><p>{result.coverage}</p>
+    <CitizenSurface title="Your available options" aside={<ViewSwitch {...view} />}>
+      <RemedyForm key={JSON.stringify(result.preference)}
+        options={result.options} preference={result.preference} busy={action.busy} detailed={view.detailed}
+        onSave={value => save('/remedy', value, 'Preferred outcome saved.')} />
+    </CitizenSurface>
+    <CitizenSurface title="Your relevant legal rights"><p>{result.coverage}</p>
       {result.rights.length > 0 && <ul className="resolution-list">{result.rights.map(right => <li key={right.heading}>
-        <details><summary><strong>{right.heading}</strong> <span className="muted">{right.applicability === 'potential' ? 'Potentially applicable' : 'Applicability to confirm'}</span></summary>
-          <p>{right.meaning}</p><p>{right.relevance}</p><p className="muted">{right.conditions}</p>
+        <h3>{right.heading}</h3><p>{right.meaning}</p><p className="muted">{right.conditions}</p>
+        <details className="cit-source" open={view.detailed || undefined}><summary>How this may apply and legal sources</summary>
+          <p>{right.relevance}</p><CitizenStatus tone="attention">{right.applicability === 'potential' ? 'Potentially applicable' : 'Applicability to confirm'}</CitizenStatus>
           <OfficialSources items={right.sources} />
         </details>
       </li>)}</ul>}
-    </section>
-    <section className="panel detail-panel"><h2>Available Resolution Options</h2>
-      <RemedyForm key={result.preference.remedy + result.preference.amount + result.preference.justification}
-        options={result.options} preference={result.preference} busy={action.busy} onSave={value => save('/remedy', value, 'Preferred outcome saved.')} />
-      <ul className="resolution-list">{result.options.map(option => <li key={option.key}><details>
-        <summary><strong>{option.label}</strong>{option.key === result.preference.remedy && <span className="muted"> · Preferred</span>}</summary>
-        <p>{option.rationale}</p><p>{option.conditions}</p><p><strong>Evidence</strong> {option.evidence.join(', ')}</p>
-        <p>{option.limitations}</p><p className="muted">{option.review}</p><OfficialSources items={option.sources} />
-      </details></li>)}</ul>
-    </section>
-    <section className="panel detail-panel"><h2>Recommended Legal Pathway</h2>
-      <ul className="resolution-list">{result.pathway.map(route => <li key={route.title}><details><summary><strong>{route.title}</strong></summary>
-        <p>{route.purpose}</p><p><strong>Who can help</strong> {route.authority}</p>
-        <p><strong>Prepare first</strong> {route.before}</p><p>{route.requirement} {route.escalation}</p>
+    </CitizenSurface>
+    <CitizenSurface title="Recommended resolution pathway">
+      <ol className="resolution-list">{result.pathway.map(route => <li key={route.title}><h3>{route.title}</h3><p>{route.purpose}</p>
+        <p>{route.requirement} {route.escalation}</p>
+        <details className="cit-source" open={view.detailed || undefined}><summary>Preparation and filing details</summary>
+        <p><strong>Who can help</strong> {route.authority}</p><p><strong>Prepare first</strong> {route.before}</p>
         <p className="muted">{route.limitations}</p><OfficialSources items={route.sources} />
-      </details></li>)}</ul>
-    </section>
-    <section className="panel detail-panel"><h2>Personalized Action Roadmap</h2>
+      </details></li>)}</ol>
+    </CitizenSurface>
+    <CitizenSurface title="Your action roadmap">
       <label className="resolution-progress">Action progress <strong>{result.completed} of {result.total} relevant actions completed</strong>
         <progress value={result.completed} max={result.total || 1} />
       </label>
-      <ol className="resolution-roadmap">{result.steps.map(step => <RoadmapStep key={step.key} step={step} caseId={caseId} busy={action.busy}
+      <ol className="cit-roadmap">{result.steps.map((step, index) => <RoadmapStep key={step.key} step={step} index={index} caseId={caseId} busy={action.busy}
         update={(key, state) => save('/steps/' + encodeURIComponent(key), { status: state }, 'Action progress saved.')} />)}</ol>
       <OutcomeForm key={result.preference.outcome + result.preference.outcome_note + result.preference.archived}
         preference={result.preference} busy={action.busy} save={payload => save('/outcome', payload, 'Actual outcome saved.')} />
-    </section>
-    <section className="panel detail-panel"><h2>Relevant Authorities and Filing Guidance</h2>
+    </CitizenSurface>
+    <CitizenSurface title="Where to go and filing time limits">
       {result.authorities.length ? <ul className="resolution-list">{result.authorities.map(authority => <li id={'authority-' + authority.key} key={authority.key}>
         <h3>{authority.title}</h3><p>{authority.handles}</p><p>{authority.relevance}</p>
         <p className="muted">{authority.jurisdiction}</p>
+        {authority.deadline && <p><strong>Time limit</strong> {authority.deadline}</p>}
         <div className="phase-actions">
           <a className="text-link" href={authority.website} target="_blank" rel="noreferrer">Official website <ArrowRight size={15} aria-hidden="true" /></a>
           {authority.contact && <a className="text-link" href={'tel:' + authority.contact}>Call {authority.contact}</a>}
@@ -252,12 +290,12 @@ export function CitizenResolution({ caseId }: { caseId: string }) {
         <details><summary>Submission steps and documents</summary><Instructions items={authority.instructions} />
           <p><strong>Records to prepare</strong> {authority.documents.join(', ')}</p>
           {authority.fee && <p><strong>Filing fee</strong> {authority.fee}</p>}
-          {authority.deadline && <p><strong>Time limit</strong> {authority.deadline}</p>}
           <p className="muted">{authority.limitations}</p>
         </details>
         <OfficialSources items={authority.sources} />
       </li>)}</ul> : <p className="muted">A filing authority could not be verified for this case. <Link className="text-link" to="/citizen/legal-aid">Open Legal Aid</Link></p>}
-    </section>
+      <Link className="text-link" to={'/citizen/cases/' + caseId + '/case-updates?view=share'}>Connect with an advocate</Link>
+    </CitizenSurface>
     <div className="sr-only" aria-live="polite">{resource.error || action.message}</div>
   </div>
 }

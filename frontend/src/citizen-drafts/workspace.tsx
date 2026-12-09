@@ -2,7 +2,9 @@ import { useCallback, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { request } from '../api'
+import { CitizenStatus, CitizenSurface } from '../citizen-ui'
 import { useResource } from '../resources'
+import { useSession } from '../session'
 import { ResourceState } from '../ui'
 import { ActionFeedback, useAction } from '../workbench/common'
 import { DraftStudio } from '../workbench/drafting'
@@ -28,6 +30,7 @@ type Workspace = { recommendations: Recommendation[]; report: Template; report_s
 
 const stages = { now: 'Recommended now', later: 'Useful at a later stage', optional: 'Optional supporting documents' }
 const button = 'button button-outline button-small'
+const loadContact = (signal: AbortSignal) => request<{ phone: string; account: { email: string } }>('/account/profile', 'GET', undefined, signal)
 
 function TemplateDetails({ template }: { template: Template }) {
   return <div className="draft-template-details">
@@ -46,20 +49,35 @@ function TemplateDetails({ template }: { template: Template }) {
 
 function Generator({ template, files, busy, generate }: { template: Template; files: FileEntry[]; busy: boolean
   generate: (fields: Record<string, string>, annexures: string[]) => void }) {
+  const { account } = useSession()
+  const contact = useResource(loadContact)
+  const contactField = template.fields.some(field => field.key === 'contact' && !field.value)
+  const contactValue = [contact.data?.account.email, contact.data?.phone].filter(Boolean).join(' · ')
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const fields = Object.fromEntries(template.fields.map(field => [field.key, String(form.get(field.key) ?? '')]))
     generate(fields, form.getAll('annexure').map(String))
   }
-  const missing = template.fields.filter(field => !field.value)
-  const populated = template.fields.filter(field => field.value)
+  const fields = template.fields.map(field => ({
+    ...field, value: field.value || (['sender', 'complainant_name'].includes(field.key) ? account?.name ?? '' : ''),
+  }))
+  const missing = fields.filter(field => field.key !== 'language' && !field.value)
+  const populated = fields.filter(field => field.key !== 'language' && field.value)
   return <form id="draft-generator" className="form-stack draft-generator" onSubmit={submit}>
-    <h3>Prepare {template.title}</h3><TemplateDetails template={template} />
+    <h3>Prepare {template.title}</h3>
+    <details className="cit-source"><summary>Document type and official references</summary><TemplateDetails template={template} /></details>
+    {fields.some(field => field.key === 'language') && <label>Email language<select name="language" defaultValue="en">
+      <option value="en">English</option><option value="hi">Hindi correspondence</option><option value="mr">Marathi correspondence</option>
+    </select><span className="muted">Case facts and custom requests retain their original wording. Common remedy labels use the selected language.</span></label>}
     {missing.length > 0 && <><p>Fill in the details you know. Blank fields appear as placeholders.</p>
-      <div className="form-columns">{missing.map(field => <label key={field.key}>{field.label}
-        <textarea rows={2} name={field.key} maxLength={1800} /></label>)}</div></>}
-    {populated.length > 0 && <details><summary>Details already available</summary>
+      <div className="form-columns">{missing.map(field => <div key={field.key}><label>{field.label}
+        <textarea rows={2} name={field.key} maxLength={1800} /></label>
+        {field.key === 'contact' && contactField && contactValue && <button className="text-link" type="button" onClick={event => {
+          const field = event.currentTarget.closest('form')?.elements.namedItem('contact')
+          if (field instanceof HTMLTextAreaElement) { field.value = contactValue; field.focus() }
+        }}>Use my profile contact details</button>}</div>)}</div></>}
+    {populated.length > 0 && <details open><summary>Review information already filled in</summary>
       <div className="form-columns">{populated.map(field => <label key={field.key}>{field.label}
         <textarea rows={2} name={field.key} maxLength={1800} defaultValue={field.value} /></label>)}</div></details>}
     {files.length > 0 && <fieldset><legend>Select uploaded records to reference as annexures</legend>
@@ -68,6 +86,17 @@ function Generator({ template, files, busy, generate }: { template: Template; fi
       </label>)}</div></fieldset>}
     <button className="button button-primary w-fit" type="submit" disabled={busy}>Generate draft</button>
   </form>
+}
+
+function TemplateCards({ items, selected, busy, select }: {
+  items: Recommendation[]; selected: string; busy: boolean; select: (key: string) => void
+}) {
+  return <ul className="cit-template-grid">{items.map(item => <li key={item.key} className="cit-template">
+    <CitizenStatus tone={item.stage === 'now' ? 'good' : 'neutral'}>{stages[item.stage]}</CitizenStatus>
+    <h3>{item.title}</h3><p>{item.purpose}</p><p className="muted">{item.classification}</p>
+    <button className={selected === item.key ? 'button button-primary' : button} type="button" onClick={() => select(item.key)}
+      disabled={busy} aria-pressed={selected === item.key}>Prepare document<span className="sr-only"> — {item.title}</span></button>
+  </li>)}</ul>
 }
 
 function PreviewText({ value }: { value: string }) {
@@ -219,6 +248,8 @@ export function CitizenDrafts({ caseId }: { caseId: string }) {
   const data = resource.data
   if (!data) return <ResourceState error={resource.error} retry={resource.retry} label="draft workspace" />
   const template = data.recommendations.find(item => item.key === selected)
+  const recommended = data.recommendations.filter(item => item.stage === 'now').slice(0, 3)
+  const other = data.recommendations.filter(item => !recommended.includes(item))
   function select(key: string) {
     setSelected(key)
     window.requestAnimationFrame(() => window.document.getElementById('draft-generator')?.scrollIntoView({ block: 'nearest' }))
@@ -236,30 +267,22 @@ export function CitizenDrafts({ caseId }: { caseId: string }) {
   }
   return <div className="phase-stack citizen-drafts">
     <ActionFeedback action={action} />
-    <section className="panel detail-panel">
-      <h2>Recommended Legal Documents</h2>
-      {data.recommendations.length === 0 && <p>There are no active document recommendations. You can still prepare a case report.</p>}
-      {(Object.keys(stages) as (keyof typeof stages)[]).map(stage => {
-        const items = data.recommendations.filter(item => item.stage === stage)
-        return items.length > 0 && <div key={stage} className="draft-recommendations">
-          <h3>{stages[stage]}</h3><ul>{items.map(item => <li key={item.key}>
-            <details><summary>{item.title} <span className="muted">· {item.status}</span></summary>
-              <p>{item.purpose} {item.relevance} {item.when}</p>
-              {item.fields.length > 0 && <p>Information to include: {item.fields.map(field => field.label).join(', ')}.</p>}
-            </details>
-            <button className={button} type="button" onClick={() => select(item.key)} disabled={action.busy}>Generate draft</button>
-          </li>)}</ul>
-        </div>
-      })}
+    <CitizenSurface title="Recommended documents">
+      {recommended.length > 0 ? <TemplateCards items={recommended} selected={selected} busy={action.busy} select={select} /> :
+        <p className="muted">There are no immediate document recommendations. You can prepare a case report below.</p>}
+      {other.length > 0 && <details className="cit-source" open={other.some(item => item.key === selected) || undefined}>
+        <summary>Other available documents ({other.length})</summary>
+        <TemplateCards items={other} selected={selected} busy={action.busy} select={select} />
+      </details>}
       {template && <Generator key={template.key} template={template} files={data.files} busy={action.busy}
         generate={(fields, attachments) => build(template.key, fields, attachments)} />}
-    </section>
-    <section id="document-editor" className="panel detail-panel"><h2>Document Editor and Preview</h2>
-      {data.saved.length > 0 && <label className="draft-saved">Saved documents
-        <select value={document?.id ?? ''} onChange={event => event.target.value
-          ? run('/' + event.target.value, 'GET', undefined, '') : setDocument(undefined)}>
-          <option value="">Select a saved document</option>{data.saved.map(item => <option value={item.id} key={item.id}>{item.title}</option>)}
-        </select></label>}
+    </CitizenSurface>
+    <section id="document-editor" className="cit-surface"><div className="cit-section-title"><h2>Saved drafts and reports</h2></div>
+      {data.saved.length > 0 && <ul className="cit-compact-list">{data.saved.map(item => <li key={item.id}>
+        <button className="cit-compact-row cit-saved-row" type="button" disabled={action.busy}
+          aria-pressed={item.id === document?.id} onClick={() => run('/' + item.id, 'GET', undefined, '')}>
+          <span>{item.title}</span><CitizenStatus>{item.approved ? 'Approved revision' : 'Working document'}</CitizenStatus>
+        </button></li>)}</ul>}
       {params.get('document') && document?.id !== params.get('document') && data.saved.some(item => item.id === params.get('document')) &&
         <button type="button" className={button} onClick={() => run('/' + params.get('document'), 'GET', undefined, '')}>Open document to review</button>}
       {document ? <Editor key={document.id + '-' + document.revision + '-' + document.approved} document={document} caseId={caseId}
@@ -270,7 +293,7 @@ export function CitizenDrafts({ caseId }: { caseId: string }) {
         : <p className="muted">Generate or open a saved document to review its contents.</p>}
       {data.has_legacy && <details><summary>Earlier saved drafts</summary><DraftStudio caseId={caseId} role="citizen" legacyOnly /></details>}
     </section>
-    <section className="panel detail-panel"><h2>Comprehensive Case Preparation Report</h2>
+    <CitizenSurface title="Case preparation report">
       <p>Choose the case information to include for your own review or selective sharing.</p>
       <form className="form-stack" onSubmit={event => {
         event.preventDefault()
@@ -283,6 +306,6 @@ export function CitizenDrafts({ caseId }: { caseId: string }) {
         </div></fieldset>
         <button type="submit" className="button button-primary w-fit" disabled={action.busy}>Generate case report</button>
       </form>
-    </section>
+    </CitizenSurface>
   </div>
 }

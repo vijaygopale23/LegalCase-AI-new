@@ -47,6 +47,10 @@ export interface AdvocateReview {
   verification_status: Verification
   verified_at: string | null
   verification_reason?: string | null
+  academic_fixture: boolean
+  professional_review: string
+  practice_details: { jurisdiction?: string; practice_areas?: string[]; qualifications?: string[] }
+  has_verification_material: boolean
 }
 
 export class ApiError extends Error {
@@ -103,6 +107,8 @@ export const api = {
   advocates: (signal?: AbortSignal) => request<AdvocateReview[]>('/admin/advocates', 'GET', undefined, signal),
   rejectAdvocate: (id: string, reason: string) => request<AdvocateReview>('/admin/advocates/' + id + '/reject', 'POST', { reason }),
   verifyAdvocate: (id: string) => request<AdvocateReview>('/admin/advocates/' + id + '/verify', 'POST'),
+  reviewAdvocate: (id: string, action: 'corrections_requested' | 'suspended', reason: string) =>
+    request<AdvocateReview>('/admin/advocates/' + id + '/review', 'POST', { action, reason }),
 }
 
 export function readableError(error: unknown): string {

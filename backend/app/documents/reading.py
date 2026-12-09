@@ -4,6 +4,7 @@ from pydantic import BaseModel
 
 from ..workbench.types import Source
 from .decoder import AMOUNT, DATE
+from ..intelligence.numbers import monetary_facts
 from .schemas import PassageView
 
 
@@ -33,7 +34,7 @@ TYPES = {
     "diagnosis": ("Diagnostic report", r"diagnostic report|technical inspection report|diagnostic findings",
                   "Records the tests or inspection findings described by its author.",
                   "The observations alone cannot establish when damage occurred or who caused it.", "Ask for test results, inspection photographs and the inspector’s explanation."),
-    "decision": ("Written warranty decision", r"warranty decision|warranty claim (?:denied|declined|rejected)|warranty (?:service )?(?:not approved|refused|denied)|(?:we|claim) (?:have )?reject\w*",
+    "decision": ("Written warranty decision", r"warranty decision|warranty claim (?:denied|declined|rejected)|warranty (?:service )?(?:(?:has |had |was )?not (?:been )?approved|refused|denied)|(?:we|claim) (?:have )?reject\w*",
                  "Records the company’s stated position on the warranty claim.",
                  "The recorded reason does not independently establish the cause of the fault.", "Request the stated exclusion and the supporting diagnostic evidence."),
     "job": ("Service centre job sheet", r"job sheet|job card|service (?:rep(?:air|ort)|centre record)|repair order|service record",
@@ -42,7 +43,7 @@ TYPES = {
     "invoice": ("Purchase invoice", r"(?:tax|purchase|sales|retail)\s+invoice|invoice\s*(?:number|no\.?|#|:)|^\s*invoice\s*$",
                 "Records the purchase transaction and any warranty representation written on the invoice.",
                 "It does not establish what caused a defect or whether warranty exclusions apply.", "Keep the full manufacturer’s warranty terms with the invoice."),
-    "warranty": ("Warranty terms", r"warranty (?:terms|policy|conditions|coverage)|limited warranty covers|coverage and exclusions",
+    "warranty": ("Warranty terms", r"warranty (?:certificate|terms|policy|conditions|coverage)|limited warranty covers|coverage and exclusions",
                  "Records the stated scope and conditions of the warranty.",
                  "It does not establish that a specific exclusion applies to this device.", "Check the full terms and the version that applied on the purchase date."),
     "agreement": ("Rental agreement", r"leave.and.licen[cs]e agreement|(?:rental|lease|tenancy) agreement|\binvented agreement\b",
@@ -94,7 +95,7 @@ FIELDS = {
     "observations": ("Inspection observations", r"observ\w*|inspect\w*|no\s+visible|external impact|physical damage|diagnos\w*|test results"),
     "problem": ("Reported fault", r"reported|fault|shut(?:ting)? down|charging|overheat"),
     "repairs": ("Work attempted", r"repair(?:ed|s attempted)|replaced|tested|reset|cleaned|updated|performed"),
-    "status": ("Service or claim status", r"status\s*:|pending|closed|unresolved|awaiting|rejected|denied|not approved"),
+    "status": ("Service or claim status", r"status\s*:|pending|closed|unresolved|awaiting|rejected|denied|not (?:been )?approved"),
     "damage": ("Stated damage allegation", r"suspect\w*|possible physical damage|due to physical damage|damage (?:alleged|identified)"),
     "conditions": ("Coverage, exclusions or conditions", r"exclu\w*|terms apply|covers?|not cover\w*|subject to|void if|condition of"),
     "refund": ("Refund and deduction conditions", r"\brefund(?:able|ed)?\b|return the deposit|permitted deduction|may deduct"),
@@ -102,13 +103,19 @@ FIELDS = {
     "obligation": ("Stated obligations", r"\bshall\b|\bmust\b|responsible for|maintenance|is required to|has to|will return"),
     "date": ("Date recorded", DATE.pattern),
     "amount": ("Amount recorded", AMOUNT.pattern),
+    "serial": ("Serial or product identifier", r"(?:serial|imei)\s*(?:number|no\.?|#)?\s*[:#]\s*([\w/-]{3,48})"),
+    "warranty_exclusion": ("Warranty exclusion", r"\b(?:exclu\w*|does not cover|not covered|void)\b"),
+    "warranty_repair": ("Repair condition", r"\brepair\w*\b"),
+    "warranty_replacement": ("Replacement condition", r"\breplac\w*\b"),
+    "technical_scope": ("Examination method or scope", r"\b(?:bench test|test(?:ed|ing)? using|examination scope|inspection scope|limited to|visual inspect\w*)\b"),
+    "technical_conclusion": ("Recorded technical conclusion", r"\b(?:attributed to|caused by|traced to|identified a fault|failed the bench test)\b"),
 }
 BY_KIND = {
-    "invoice": "product purchase_date purchase_amount seller reference warranty_period",
+    "invoice": "product serial purchase_date purchase_amount seller reference warranty_period",
     "job": "visit_date problem observations repairs status parties reference",
     "diagnosis": "observations problem repairs date parties reference",
     "decision": "status damage conditions date parties reference",
-    "warranty": "product warranty_period conditions obligation",
+    "warranty": "product serial warranty_period conditions warranty_exclusion warranty_repair warranty_replacement obligation",
     "agreement": "parties address term rent_amount deposit_amount refund notice obligation",
     "deposit": "deposit_amount payment_date reference parties",
     "handover": "handover_date address observations parties",
@@ -118,12 +125,13 @@ BY_KIND = {
     "correspondence": "parties damage status date",
 }
 REQUIRED = {
-    "invoice": ("purchase_date", "purchase_amount", "seller"), "job": ("visit_date", "observations"),
+    "invoice": ("purchase_date", "purchase_amount", "seller"), "job": ("visit_date",),
     "diagnosis": ("observations",), "decision": ("status",), "warranty": ("conditions",),
     "agreement": ("parties", "deposit_amount", "refund"), "deposit": ("deposit_amount", "payment_date"),
     "handover": ("handover_date",), "deduction": ("amount",), "refund_request": ("date",),
 }
-VALUE_ONLY = {"product", "seller", "address", "term", "reference", "warranty_period"}
+VALUE_ONLY = {"product", "seller", "address", "term", "reference", "warranty_period", "serial"}
+MONEY_FIELDS = {"purchase_amount": "purchase", "deposit_amount": "deposit", "rent_amount": "rent"}
 
 
 def read_document(document_id: str, title: str, passages: list[PassageView]) -> Reading:
@@ -153,7 +161,12 @@ def read_document(document_id: str, title: str, passages: list[PassageView]) -> 
         "Relevance and completeness require review.", "Review the original and attach a clearer or more relevant record if necessary.",
     ))
     findings = []
-    for key in BY_KIND.get(kind, "parties reference date amount conditions obligation").split():
+    keys = BY_KIND.get(kind, "parties reference date amount conditions obligation")
+    if kind in ("job", "diagnosis"):
+        keys += " serial"
+    if kind == "diagnosis":
+        keys += " technical_scope technical_conclusion"
+    for key in keys.split():
         label, pattern = FIELDS[key]
         seen = set()
         locations = (sorted(sources, key=lambda source: not bool(re.search(r"grand total|amount due|total paid|^total\b", source.quote, re.I)))
@@ -165,9 +178,20 @@ def read_document(document_id: str, title: str, passages: list[PassageView]) -> 
             token = DATE.search(source.quote) if key.endswith("_date") or key == "date" else (
                 AMOUNT.search(source.quote) if key.endswith("_amount") or key == "amount" else None
             )
+            if key in MONEY_FIELDS:
+                amounts = monetary_facts(source.quote)
+                values = [value for value, _, purpose in amounts if purpose == MONEY_FIELDS[key]]
+                if not values and len(amounts) == 1 and amounts[0][2] is None and (
+                        key == "purchase_amount" or key == "deposit_amount" and kind == "deposit" and
+                        re.search(r"\b(?:payment received|amount paid|amount received)\b", source.quote, re.I)):
+                    values = [amounts[0][0]]
+                if len(values) != 1:
+                    continue
+                value = values[0]
+            else:
+                value = token[0] if token else match[1].strip() if key in VALUE_ONLY else source.quote
             if key.endswith(("_date", "_amount")) and not token:
                 continue
-            value = token[0] if token else match[1].strip() if key in VALUE_ONLY else source.quote
             if value.casefold() in seen:
                 continue
             findings.append(Entry(key=key, label=label, value=value[:350], source=source))
@@ -178,6 +202,8 @@ def read_document(document_id: str, title: str, passages: list[PassageView]) -> 
     missing = [FIELDS[key][0] for key in REQUIRED.get(kind, ()) if key not in present]
     if kind == "invoice" and not re.search(r"exclusions?|limited warranty covers", body, re.I):
         missing.append("Complete manufacturer’s warranty terms")
+    if kind == "diagnosis" and "technical_conclusion" in present:
+        missing = [label for label in missing if label != FIELDS["observations"][0]]
     if kind == "agreement" and "notice" not in present:
         missing.append("Notice terms to confirm in the full agreement")
     summary = f"The extracted text appears to be a {category.lower()}." if kind != "other" else (

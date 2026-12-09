@@ -26,6 +26,7 @@ class Settings(BaseModel):
     gemini_timeout_seconds: int = Field(default=25, ge=5, le=90)
 
     draft_font_path: str = ""
+    academic_discovery: bool = False
     question_weights: tuple[float, float, float, float] = (0.35, 0.30, 0.15, 0.20)
 
     @field_validator("question_weights", mode="before")
@@ -78,6 +79,7 @@ def load_settings() -> Settings:
         "GEMINI_MODEL": "gemini_model",
         "QUESTION_WEIGHTS": "question_weights",
         "DRAFT_FONT_PATH": "draft_font_path",
+        "ACADEMIC_DISCOVERY": "academic_discovery",
         "GEMINI_TIMEOUT_SECONDS": "gemini_timeout_seconds",
     }
     return Settings.model_validate({

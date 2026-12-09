@@ -1,16 +1,29 @@
-import { Background, Controls, Position, ReactFlow, ReactFlowProvider, useReactFlow } from '@xyflow/react'
+import { Background, Controls, Handle, MarkerType, MiniMap, Position, ReactFlow, ReactFlowProvider, useReactFlow } from '@xyflow/react'
+import type { NodeProps } from '@xyflow/react'
+import { BookOpen, CircleHelp, FileText, GitBranch, Landmark, ListChecks, Scale, Split, Users } from 'lucide-react'
 import type { Edge, Node } from '@xyflow/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge } from '../workbench/common'
-import { label, References, smallButton } from './inquiry-evidence'
-import type { Graph } from './inquiry-api'
+import { label, References, ReviewControl, smallButton } from './inquiry-evidence'
+import type { Graph, Target } from './inquiry-api'
+import type { SaveReview } from './inquiry-evidence'
+import { arrange, arrangeRelationships, edgeStyle, nodeHeight as height, nodeWidth as width, orientation } from './graph-layout'
 import '@xyflow/react/dist/style.css'
 
-const width = 242
-const height = 74
-const tones = ['#f0f5e8', '#e8f2f4', '#f6efe1', '#eeeaf6', '#f5ece7', '#e9f0f5']
-const branchTone = (text: string) => tones[Array.from(text).reduce((code, letter) => (code * 31 + letter.charCodeAt(0)) % tones.length, 0)]
+const icons = { case: Scale, branch: GitBranch, party: Users, document: FileText, passage: FileText, law: BookOpen,
+  issue: CircleHelp, gap: ListChecks, judicial: Landmark, discrepancy: Split }
+const positions = [Position.Top, Position.Right, Position.Bottom, Position.Left]
+function GraphCard({ data }: NodeProps) {
+  const kind = String(data.kind)
+  const Icon = icons[kind as keyof typeof icons] ?? GitBranch
+  return <div className="pro-graph-card" title={String(data.label)}>
+    {positions.map(side => <Handle key={'in-' + side} type="target" id={side} position={side} />)}
+    {positions.map(side => <Handle key={'out-' + side} type="source" id={side} position={side} />)}
+    <Icon size={19} aria-hidden="true" /><span>{wrap(String(data.label), 22, 2).map((line, index) => <span key={index}>{line}</span>)}</span>
+  </div>
+}
+const nodeTypes = { evidence: GraphCard }
 
 function wrap(text: string, size: number, maximum: number) {
   const lines: string[] = []
@@ -47,25 +60,26 @@ function download(nodes: Node[], edges: Edge[]) {
   drawing.font = 'bold 18px sans-serif'; drawing.fillStyle = '#233528'
   drawing.fillText('LegalCase-AI · Evidence mind map', bounds.x, bounds.y - 25)
   const index = new Map(nodes.map(node => [node.id, node]))
-  drawing.strokeStyle = '#7d8e7b'; drawing.lineWidth = 1.5
   edges.forEach(edge => {
     const from = index.get(edge.source)
     const to = index.get(edge.target)
     if (!from || !to) return
-    const start = from.position.x + width
-    const end = to.position.x
-    const a = from.position.y + height / 2
-    const b = to.position.y + height / 2
-    drawing.beginPath(); drawing.moveTo(start, a)
-    drawing.bezierCurveTo((start + end) / 2, a, (start + end) / 2, b, end, b)
+    const a = { x: from.position.x + width / 2, y: from.position.y + height / 2 }
+    const b = { x: to.position.x + width / 2, y: to.position.y + height / 2 }
+    drawing.strokeStyle = String(edge.style?.stroke ?? '#7d8e7b')
+    drawing.lineWidth = Number(edge.style?.strokeWidth ?? 1.5)
+    drawing.setLineDash(edge.style?.strokeDasharray ? [7, 4] : [])
+    drawing.beginPath(); drawing.moveTo(a.x, a.y)
+    drawing.bezierCurveTo(a.x, (a.y + b.y) / 2, b.x, (a.y + b.y) / 2, b.x, b.y)
     drawing.stroke()
   })
+  drawing.setLineDash([])
   nodes.forEach(node => {
     const { x, y } = node.position
-    drawing.fillStyle = String(node.style?.background ?? '#e4ede1')
-    drawing.beginPath(); drawing.roundRect(x, y, width, height, 9); drawing.fill(); drawing.stroke()
-    drawing.fillStyle = '#233528'; drawing.font = '14px sans-serif'
-    wrap(String(node.data.label), 27, 3).forEach((line, position) => drawing.fillText(line, x + 12, y + 23 + position * 17, width - 24))
+    drawing.fillStyle = String(node.style?.background ?? '#345587')
+    drawing.beginPath(); drawing.roundRect(x, y, width, height, 10); drawing.fill()
+    drawing.fillStyle = '#fff'; drawing.font = 'bold 14px sans-serif'
+    wrap(String(node.data.label), 24, 2).forEach((line, position) => drawing.fillText(line, x + 15, y + 25 + position * 17, width - 30))
   })
   canvas.toBlob(blob => {
     if (!blob) return
@@ -77,61 +91,69 @@ function download(nodes: Node[], edges: Edge[]) {
   return true
 }
 
-function MapView({ graph, caseId }: { graph: Graph; caseId: string }) {
+type MapProps = { graph: Graph | null; caseId: string; targets: Record<string, Target>; save: SaveReview; busy: boolean;
+  allowExport: () => Promise<boolean> }
+
+function MapView({ graph, caseId, targets, save, busy, allowExport }: MapProps & { graph: Graph }) {
   const [search, setSearch] = useState('')
   const [kind, setKind] = useState('')
   const [expanded, setExpanded] = useState<Record<string, number>>({})
   const [selected, setSelected] = useState(graph.root)
   const [highlight, setHighlight] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(true)
   const [fullscreen, setFullscreen] = useState(false)
-  const [exportError, setExportError] = useState(false)
+  const [exportError, setExportError] = useState('')
+  const [exporting, setExporting] = useState(false)
   const frame = useRef<HTMLElement>(null)
   const flow = useReactFlow()
   const index = useMemo(() => new Map(graph.nodes.map(node => [node.id, node])), [graph.nodes])
   const detail = index.get(selected) ?? index.get(graph.root)
   const connected = graph.edges.filter(edge => edge.source === detail?.id || edge.target === detail?.id)
-  const neighbors = new Set(connected.flatMap(edge => [edge.source, edge.target]))
+  const relationship = (edge: Graph['edges'][number]) => !['groups', 'related to'].includes(edge.kind)
+  const links = connected.filter(relationship)
+  const focusedNeighbors = [...new Set(links.flatMap(edge => [edge.source, edge.target]))]
+    .filter(id => id !== detail?.id).map(id => index.get(id)).filter(item => item !== undefined)
   const query = search.trim().toLowerCase()
   const matches = graph.nodes.filter(node => !['case', 'branch'].includes(node.kind) &&
     (!kind || kind === node.kind) && (!query || (node.label + ' ' + node.description).toLowerCase().includes(query)))
   const filtered = Boolean(kind || query)
   const matching = new Set(matches.map(node => node.id))
   const kinds = Array.from(new Set(graph.nodes.filter(item => !['branch', 'case'].includes(item.kind)).map(item => item.kind))).sort()
-  const branches = graph.branches.map(branch => ({ ...branch, children: branch.children.filter(id => !filtered || matching.has(id)) }))
-    .filter(branch => !filtered || branch.children.length > 0)
-  const hasBranch = new Set(branches.flatMap(branch => branch.children))
-  const extra = (filtered ? matches : highlight ? graph.nodes.filter(item => neighbors.has(item.id)) : [])
-    .filter(item => !hasBranch.has(item.id) && item.kind !== 'case' && item.kind !== 'branch')
-  if (extra.length) branches.push({ id: 'matches', label: filtered ? 'Other search results' : 'Connected records', children: extra.map(item => item.id) })
-  const nodes: Node[] = []
-  const edges: Edge[] = []
-  function add(id: string, labelText: string, x: number, y: number, background: string, target: string) {
-    const dimmed = highlight && selected !== graph.root && target !== selected && !neighbors.has(target) && x === 660
-    nodes.push({ id, data: { label: labelText, target }, position: { x, y }, sourcePosition: Position.Right,
-      targetPosition: Position.Left, style: { width, height, background, opacity: dimmed ? 0.43 : 1 },
-      className: 'inquiry-map-node' + (target === selected ? ' inquiry-map-selected' : '') })
-  }
-  let top = 0
-  branches.forEach(branch => {
-    const count = expanded[branch.id] ?? (filtered ? 4 : 1)
-    const children = highlight && count ? Array.from(new Set([...branch.children.filter(id => neighbors.has(id)), ...branch.children.slice(0, count)]))
-      : branch.children.slice(0, count)
-    const span = Math.max(children.length, 1) * 96
-    const center = top + (span - 96) / 2
-    const color = branchTone(branch.id)
-    add(branch.id, branch.label, 330, center, color, branch.id)
-    edges.push({ id: branch.id + ':edge', source: graph.root, target: branch.id })
-    children.forEach((id, indexInBranch) => {
-      const child = index.get(id)
-      if (!child) return
-      const key = branch.id + '/' + id
-      add(key, wrap(child.label, 28, 3).join(' '), 660, top + indexInBranch * 96, color, id)
-      edges.push({ id: key + ':edge', source: branch.id, target: key })
-    })
-    top += span + 18
+  const focusBranches = graph.branches.filter(branch => /disput|reasoning|support|law/i.test(branch.label))
+  const parentFor = new Map(graph.branches.flatMap(branch => branch.children.map(id => [id, branch.id] as const)))
+  const crossLinks = graph.edges.filter(edge => /contradicts|qualifies|supports|governed/.test(edge.kind)
+    && parentFor.has(edge.source) && parentFor.has(edge.target) && parentFor.get(edge.source) !== parentFor.get(edge.target)).slice(0, 2)
+  const crossNodes = new Set(crossLinks.flatMap(edge => [edge.source, edge.target]))
+  const branches = graph.branches.map(branch => {
+    const eligible = branch.children.filter(id => !filtered || matching.has(id))
+    const visible = eligible.slice(0, expanded[branch.id] ?? (filtered ? 4 : focusBranches.slice(0, 2).includes(branch) ? 1 : 0))
+    return { ...branch, visible: filtered || expanded[branch.id] !== undefined ? visible : [...new Set([...eligible.filter(id => crossNodes.has(id)), ...visible])] }
   })
-  add(graph.root, graph.nodes.find(item => item.id === graph.root)?.label ?? 'Case', 0, Math.max(0, (top - 114) / 2), '#e1eddd', graph.root)
-  const fit = () => { void flow.fitView({ duration: 180, padding: 0.15, maxZoom: 1.05 }) }
+  const additional = (filtered ? matches.slice(0, 18) : graph.nodes.filter(item => item.id === detail?.id))
+    .filter(item => !['case', 'branch'].includes(item.kind))
+  const focused = highlight && detail && focusedNeighbors.length > 0
+  const placed = focused ? arrangeRelationships(detail, focusedNeighbors.slice(0, 8)) : arrange(graph, branches, additional)
+  const nodes: Node[] = [...placed.values()].map(({ item, position, color }) => ({
+    id: item.id, type: 'evidence', position, data: { label: item.label, kind: item.kind },
+    ariaLabel: item.kind + ': ' + item.label, selected: item.id === detail?.id,
+    style: { width, height, background: color },
+    className: 'inquiry-map-node' + (item.id === graph.root ? ' pro-graph-root' : ''),
+  }))
+  const edges: Edge[] = graph.edges.filter(edge => placed.has(edge.source) && placed.has(edge.target) && (!focused || links.includes(edge))).map(edge => {
+    const [sourceHandle, targetHandle] = orientation(placed.get(edge.source)!.position, placed.get(edge.target)!.position)
+    const emphasized = (detail?.id !== graph.root && connected.includes(edge) && relationship(edge)) || (!filtered && !focused && crossLinks.includes(edge))
+    const style = edgeStyle(edge.kind)
+    return { id: [edge.source, edge.kind, edge.target].join('|'), source: edge.source, target: edge.target, sourceHandle, targetHandle,
+      type: 'default', label: emphasized ? edge.kind : undefined, labelShowBg: true, labelBgPadding: [5, 3],
+      labelStyle: { fontSize: 12, fontWeight: 700 }, labelBgStyle: { fill: '#fffefa' },
+      style: { ...style, strokeWidth: emphasized ? style.strokeWidth + .55 : style.strokeWidth, opacity: highlight && !connected.includes(edge) ? .27 : 1 },
+      markerEnd: relationship(edge) ? { type: MarkerType.ArrowClosed, color: style.stroke, width: 14, height: 14 } : undefined }
+  })
+  function fit() {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    void flow.fitView({ duration: reduced ? 0 : 180, padding: '24px', maxZoom: 1.12 })
+  }
+  function fitAfterUpdate() { requestAnimationFrame(() => requestAnimationFrame(fit)) }
   useEffect(() => {
     const onChange = () => setFullscreen(Boolean(document.fullscreenElement))
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setFullscreen(false) }
@@ -139,10 +161,13 @@ function MapView({ graph, caseId }: { graph: Graph; caseId: string }) {
     document.addEventListener('keydown', onKey)
     return () => { document.removeEventListener('fullscreenchange', onChange); document.removeEventListener('keydown', onKey) }
   }, [])
-  function select(id: string) {
+  function select(id: string, toggle = false) {
     setSelected(id)
-    const branch = branches.find(item => item.id === id)
-    if (branch) setExpanded(previous => ({ ...previous, [id]: (previous[id] ?? 1) < 5 ? 5 : 0 }))
+    if (toggle) {
+      setHighlight(false)
+      setExpanded(previous => ({ ...previous, [id]: previous[id] ? 0 : 4 }))
+      fitAfterUpdate()
+    }
   }
   async function toggleFullscreen() {
     if (fullscreen) {
@@ -154,51 +179,82 @@ function MapView({ graph, caseId }: { graph: Graph; caseId: string }) {
         else setFullscreen(true)
       } catch { setFullscreen(true) }
     }
-    window.setTimeout(fit, 150)
+    fitAfterUpdate()
   }
+  async function exportMap() {
+    setExportError(''); setExporting(true)
+    try {
+      if (!await allowExport()) { setExportError('The case or evidence has changed. Refresh the graph before exporting.'); return }
+      if (!download(nodes, edges)) setExportError('PNG generation is unavailable in this browser.')
+    } catch {
+      setExportError('The current scope could not be verified. Refresh the graph before exporting.')
+    } finally { setExporting(false) }
+  }
+  const branch = branches.find(item => item.id === detail?.id)
+  const review = detail ? targets[detail.id] : undefined
   return <section ref={frame} className={'panel detail-panel inquiry-map-panel' + (fullscreen ? ' inquiry-map-full' : '')}>
-    <h2>Professional evidence mind map</h2>
-    <div className="inquiry-filters">
-      <label>Search nodes<input value={search} onChange={event => setSearch(event.target.value)} type="search" /></label>
-      <label>Node type<select value={kind} onChange={event => setKind(event.target.value)}><option value="">All node types</option>
+    <header className="pro-graph-header"><div><h2>Professional evidence mind map</h2><p className="muted">Expand a branch or select a finding to trace its sources.</p></div>
+      <div className="inquiry-map-tools"><button className={smallButton} onClick={fit}>Fit to view</button>
+        <button className={smallButton} aria-expanded={detailsOpen} aria-controls="inquiry-node-details" onClick={() => { setDetailsOpen(!detailsOpen); fitAfterUpdate() }}>{detailsOpen ? 'Hide node details' : 'Show node details'}</button>
+        <button className={smallButton} onClick={() => void toggleFullscreen()}>{fullscreen ? 'Exit full screen' : 'Full screen'}</button>
+        <button className={smallButton} onClick={() => { setSearch(''); setKind(''); setExpanded({}); setSelected(graph.root); setHighlight(false); fitAfterUpdate() }}>Reset view</button>
+        <button className={smallButton} disabled={exporting} onClick={() => void exportMap()}>Export visible map as PNG</button></div>
+    </header>
+    <div className="inquiry-filters"><label>Search nodes<input value={search} onChange={event => { setSearch(event.target.value); fitAfterUpdate() }} type="search" /></label>
+      <label>Node type<select value={kind} onChange={event => { setKind(event.target.value); fitAfterUpdate() }}><option value="">All node types</option>
         {kinds.map(item => <option key={item}>{item}</option>)}</select></label>
+      {filtered && <p role="status">{matches.length ? matches.length + ' matching records' : 'No matching graph records'}</p>}</div>
+    {exportError && <p role="alert">{exportError}</p>}
+    <div className={'pro-graph-workspace' + (detailsOpen ? '' : ' pro-graph-expanded')}>
+      <div className="inquiry-map-canvas"><ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView fitViewOptions={{ maxZoom: 1.05, padding: '24px' }}
+        minZoom={.10} maxZoom={2.5} nodesDraggable={false} nodesConnectable={false} onlyRenderVisibleElements
+        onNodeClick={(_, item) => select(item.id, item.data.kind === 'branch')} onKeyDown={event => {
+          const target = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('.react-flow__node') : null
+          const id = target?.dataset.id
+          if (id && (event.key === 'Enter' || event.key === ' ')) select(id, index.get(id)?.kind === 'branch')
+        }} aria-label="Interactive evidence mind map">
+        <Controls showInteractive={false} /><MiniMap pannable zoomable nodeColor={node => String(node.style?.background)} ariaLabel="Graph minimap" />
+        <Background color="#d2dce9" gap={22} />
+      </ReactFlow></div>
+      {detail && <aside id="inquiry-node-details" className="inquiry-map-details" hidden={!detailsOpen} aria-label="Selected node" aria-live="polite">
+        <p className="pro-graph-category">{label(detail.kind)}</p><h3>{detail.label}</h3>
+        {detail.status && <Badge status={label(detail.status)} />}<p>{detail.description}</p>
+        {branch && <><button className={smallButton} aria-expanded={Boolean(expanded[branch.id])} onClick={() => select(branch.id, true)}>
+          {expanded[branch.id] ? 'Collapse branch' : 'Expand branch'}</button>
+          {!!expanded[branch.id] && branch.visible.length < branch.children.length && <button className={smallButton}
+            onClick={() => { setExpanded(previous => ({ ...previous, [branch.id]: previous[branch.id] + 6 })); fitAfterUpdate() }}>Show more in this branch</button>}
+          <ul className="pro-graph-related">{branch.children.slice(0, Math.max(branch.visible.length, 5)).map(id => <li key={id}>
+            <button type="button" className="text-link" onClick={() => select(id)}>{index.get(id)?.label}</button></li>)}</ul></>}
+        {detail.sources.length > 0 && <details className="professional-source"><summary>Original sources ({detail.sources.length})</summary><References sources={detail.sources} caseId={caseId} /></details>}
+        {detail.href && <Link className="text-link" to={'/advocate/cases/' + caseId + '/' + detail.href}>Open finding in case workspace</Link>}
+        {detail.id !== graph.root && links.length > 0 && <button className={smallButton} aria-pressed={!!focused}
+          onClick={() => { setHighlight(!highlight); fitAfterUpdate() }}>{highlight ? 'Clear evidence highlight' : 'Highlight connected evidence'}</button>}
+        {focused && focusedNeighbors.length > 8 && <p className="muted">Eight connected nodes are shown. The list includes further relationships.</p>}
+        {!!links.length && <details className="professional-source"><summary>Linked findings and evidence ({links.length})</summary>
+          <ul className="professional-list">{links.slice(0, 24).map(edge => {
+            const other = index.get(edge.source === detail.id ? edge.target : edge.source)
+            return other && <li key={[edge.source, edge.kind, edge.target].join('|')}><button className="text-link" onClick={() => select(other.id)}>{other.label}</button>
+              <p><strong>{edge.kind}</strong> {edge.explanation}</p><References sources={edge.sources} caseId={caseId} /></li>
+          })}</ul></details>}
+        {review && <ReviewControl key={review.id + review.basis + review.review?.reviewed_at} target={review} caseId={caseId} save={save} busy={busy} />}
+      </aside>}
     </div>
-    <div className="inquiry-map-tools">
-      <button className={smallButton} onClick={fit}>Fit to view</button>
-      <button className={smallButton} onClick={() => void toggleFullscreen()}>{fullscreen ? 'Exit full screen' : 'Full screen'}</button>
-      <button className={smallButton} onClick={() => { setSearch(''); setKind(''); setExpanded({}); setSelected(graph.root); setHighlight(false); window.setTimeout(fit, 120) }}>Reset view</button>
-      <button className={smallButton} onClick={() => setExportError(!download(nodes, edges))}>Export visible map as PNG</button>
-    </div>
-    {exportError && <p role="alert">PNG generation is unavailable in this browser.</p>}
-    {filtered && <p role="status">{matches.length ? matches.length + ' matching records' : 'No matching graph records'}</p>}
-    <details className="professional-source"><summary>Expand or collapse branches</summary>
-      <div className="inquiry-map-tools">{branches.map(branch => <button key={branch.id} className={smallButton}
-        aria-expanded={(expanded[branch.id] ?? (filtered ? 4 : 1)) > 1} onClick={() => select(branch.id)}>{branch.label}</button>)}</div>
+    <div className="pro-graph-legend" aria-label="Graph relationships"><span><i /> Supports</span><span><i /> Qualifies or needs verification</span><span><i /> Contradicts</span><span><i /> Governing law</span></div>
+    <div className="pro-node-legend" aria-label="Node colors">
+      {Object.entries({ Case: '#293c82', Parties: '#603990', Facts: '#285e98', Evidence: '#14654c', Disputed: '#97384d',
+        Law: '#126468', Gaps: '#8a5213', Remedies: '#346735', 'Court reasoning': '#592e86' }).map(([title, color]) =>
+        <span key={title} style={{ background: color }}>{title}</span>)}</div>
+    <details className="professional-source pro-graph-browse"><summary>Browse branches and findings as a list</summary>
+      {branches.map(item => <details key={item.id}><summary>{item.label} ({item.children.length})</summary><ul className="pro-graph-related">
+        {item.children.filter(id => !filtered || matching.has(id)).slice(0, 40).map(id => <li key={id}><button type="button" className="text-link"
+          onClick={() => select(id)}>{index.get(id)?.label}</button></li>)}</ul></details>)}
+      {filtered && <ul className="pro-graph-related">{matches.slice(0, 30).map(item => <li key={item.id}><button type="button" className="text-link"
+        onClick={() => select(item.id)}>{item.label}</button></li>)}</ul>}
     </details>
-    <div className="inquiry-map-canvas"><ReactFlow nodes={nodes} edges={edges} fitView fitViewOptions={{ maxZoom: 1.05, padding: 0.12 }}
-      minZoom={0.10} maxZoom={2.5} nodesDraggable={false} nodesConnectable={false} onNodeClick={(_, item) => select(String(item.data.target))}
-      aria-label="Interactive evidence mind map"><Controls showInteractive={false} /><Background color="#d5e0d3" /></ReactFlow></div>
-    {detail ? <aside className="inquiry-map-details" aria-label="Selected node">
-      <div className="workspace-title"><h3>{detail.label}</h3>{detail.status && <Badge status={label(detail.status)} />}</div>
-      <p>{detail.description}</p><References sources={detail.sources} caseId={caseId} />
-      {detail.href && <Link className="text-link" to={'/advocate/cases/' + caseId + '/' + detail.href}>Open finding in case workspace</Link>}
-      {selected !== graph.root && <div className="inquiry-map-tools"><button className={smallButton} aria-pressed={highlight}
-        onClick={() => setHighlight(!highlight)}>{highlight ? 'Clear evidence highlight' : 'Highlight connected evidence'}</button></div>}
-      {connected.some(edge => !['groups', 'related to'].includes(edge.kind)) && <details className="professional-source"><summary>Linked findings and evidence</summary>
-        <ul className="professional-list">{connected.filter(edge => edge.kind !== 'groups').slice(0, 25).map((edge, i) => {
-          const other = index.get(edge.source === detail.id ? edge.target : edge.source)
-          return other && <li key={i}><button className="text-link" onClick={() => setSelected(other.id)}>{other.label}</button>
-            <p>{edge.kind} · {edge.explanation}</p><References sources={edge.sources} caseId={caseId} /></li>
-        })}</ul>
-      </details>}
-    </aside> : null}
-    {branches.find(branch => branch.id === selected) && <aside><h3>{branches.find(branch => branch.id === selected)?.label}</h3>
-      <button className={smallButton} onClick={() => setExpanded(previous => ({ ...previous, [selected]: (previous[selected] ?? 1) + 6 }))}>Show more in this branch</button>
-    </aside>}
   </section>
 }
 
-export function InquiryMap({ graph, caseId }: { graph: Graph | null; caseId: string }) {
-  return graph?.branches.length ? <ReactFlowProvider><MapView graph={graph} caseId={caseId} /></ReactFlowProvider> :
+export function InquiryMap(props: MapProps) {
+  return props.graph?.branches.length ? <ReactFlowProvider><MapView {...props} graph={props.graph} /></ReactFlowProvider> :
     <section className="panel detail-panel"><h2>Professional evidence mind map</h2><p>No authorized findings are available to map yet.</p></section>
 }

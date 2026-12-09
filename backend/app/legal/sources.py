@@ -123,6 +123,14 @@ OFFICIAL_SOURCES = (
         "Official Ministry website snapshot", "https://mrm-ncrp.mha.gov.in/restoration/", "https://mrm-ncrp.mha.gov.in/restoration/",
         ("reporting",), "Ministry of Home Affairs", "guidance", "html",
     ),
+    OfficialSource(
+        "bnss", "bnss.html", "The Bharatiya Nagarik Suraksha Sanhita, 2023", "India (Central Act)",
+        "Act No. 46 of 2023, effective 1 July 2024 under S.O. 848(E) for these provisions",
+        "https://www.indiacode.nic.in/indiacode/handle/123456789/20099?view_type=browse",
+        "https://www.ncrb.mha.gov.in/uploads/SankalanPortal/ChaptersBNSS.html",
+        ("173", "174", "531"), "National Crime Records Bureau, Ministry of Home Affairs", "legislation", "html",
+        effective_on=date(2024, 7, 1),
+    ),
 )
 SOURCE_BY_KEY = {source.key: source for source in OFFICIAL_SOURCES}
 

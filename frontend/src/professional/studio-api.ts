@@ -1,9 +1,10 @@
 import { request } from '../api'
+import type { AnswerComponent } from '../conversation-ui'
 import type { Draft } from '../workbench/api'
 
 export interface Reference {
   id: string; title: string; section: string; link: string; excerpt: string; version: string;
-  context?: string; publisher?: string; jurisdiction?: string; retrieved_on?: string; verification?: string
+  context?: string; publisher?: string; jurisdiction?: string; retrieved_on?: string; verification?: string; provision?: string
   document_id?: string | null; passage_id?: string | null
 }
 
@@ -16,6 +17,7 @@ export interface Judgment {
 }
 export interface Answer {
   sections: ResearchSection[]; sources: Reference[]; judgments: Judgment[]; method: string; limitations: string
+  components?: AnswerComponent[]; handoff?: string
 }
 export type Mode = 'general' | 'case' | 'judgment'
 export interface Turn {
@@ -44,20 +46,25 @@ export const research = {
   memo: (body: object) => request<{ id: string }>(root + '/memorandum', 'POST', body),
 }
 
-export interface Choice { key: string; name: string; purpose: string }
+export interface Choice { key: string; name: string; purpose: string; category: string; classification: string; authority: string }
 export interface StudioTemplate extends Choice {
   classification: string; jurisdiction: string; authority: string; formatting: string; review: string;
   version: number; official_topic: string; field_labels: Record<string, string>; sources: Reference[]
+  optional_sections?: string[]
+  research: { basis: string; verified_on: string; signature: string; format_review: string;
+    format_sources: { title: string; url: string; version: string }[] }
 }
-interface AvailableDocument { id: string; name: string }
+export interface AvailableDocument { id: string; name: string; type?: string; status?: string; date?: string; relevance?: string }
 export type Preparation = {
   template: StudioTemplate | null; fields: Record<string, string>;
   recommendations: { key: string; reason: string }[]; documents: AvailableDocument[]
+  field_states: Record<string, string>; suggested_title: string; mentioned: string[]; handoff_sources: Reference[];
+  assessment?: { calculation: string; forum: string; limitation: string; cause: string; sources: Reference[] }
 }
 export interface StudioDocument extends Draft {
   body: string; template: StudioTemplate; validation: { item: string; status: string }[];
   stale_sections: { id: string; heading: string; before: string; after: string }[];
-  stale_research: boolean; template_changed: boolean; manual_sections: string[];
+  stale_research: boolean; template_changed: boolean; source_basis_changed: boolean; manual_sections: string[];
   available_documents: AvailableDocument[];
   review?: { revision: number; reviewer: string; at: string };
   details: {

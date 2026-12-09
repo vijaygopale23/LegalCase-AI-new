@@ -2,6 +2,11 @@ import { ApiError, request } from '../api'
 import type { Turn } from '../phase2/api'
 import type { Source } from '../workbench/api'
 
+export const acceptedDocuments = '.pdf,.docx,.txt,.png,.jpg,.jpeg'
+export function validDocument(file: File) {
+  return file.size > 0 && file.size <= 30 * 1024 * 1024 && /\.(?:pdf|docx|txt|png|jpe?g)$/i.test(file.name)
+}
+
 export interface ChecklistItem {
   key: string
   title: string

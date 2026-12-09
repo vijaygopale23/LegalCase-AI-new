@@ -3,7 +3,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
 from ..config import COOKIE_NAME
-from ..models import AdvocateProfile, AuthSession, Role, User
+from ..models import AdvocateProfile, AuthSession, DiscoveryFixtureAccount, Role, User
 from ..schemas import Account, AdvocateRegister, CitizenRegister, Login
 from ..security import DUMMY_HASH, PASSWORDS, CurrentUser, Database, audit, claims_for, start_session
 
@@ -56,6 +56,8 @@ def login(role: Role, payload: Login, request: Request, response: Response, db: 
         payload.password, user.password_hash if user else DUMMY_HASH
     )
     if not user or not valid_password or user.role != role:
+        raise HTTPException(401, "The email or password is incorrect for this portal.")
+    if request.app.state.settings.environment == "production" and db.get(DiscoveryFixtureAccount, user.id):
         raise HTTPException(401, "The email or password is incorrect for this portal.")
     if refreshed_hash:
         user.password_hash = refreshed_hash

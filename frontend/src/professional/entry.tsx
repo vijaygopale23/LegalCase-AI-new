@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react'
+import { ArrowRight, ClipboardCheck, FileText, FolderOpen, MoreHorizontal, Plus, Scale } from 'lucide-react'
+import { useDeferredValue, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, readableError } from '../api'
-import { phase2 } from '../phase2/api'
+import { CitizenStatus, CitizenSurface } from '../citizen-ui'
+import { acceptedDocuments, preparationApi, validDocument } from '../preparation/api'
 import { useResource } from '../resources'
 import { useSession } from '../session'
 import { ActionDialog, PageHeading, ResourceState, formatDate } from '../ui'
@@ -15,45 +17,60 @@ const base = '/advocate/cases/'
 const button = 'button button-outline button-small'
 
 function RecordRow({ item, children }: { item: Index['cases'][number]; children?: React.ReactNode }) {
-  return <li className="professional-row"><div><strong>{item.title}</strong>
-    <p className="muted">{item.category} · {item.shared ? 'Citizen-shared' : 'Independent'} · {item.stage}</p>
+  return <li className="cit-surface pro-case-card">
+    <div className="pro-card-top"><CitizenStatus tone={item.shared ? 'info' : 'good'}>{item.shared ? 'Citizen-shared' : 'Independent'}</CitizenStatus>
+      <span className="muted">{formatDate(item.updated_at)}</span></div>
+    <h2><Link className="text-link" to={base + item.id}>{item.title}</Link></h2>
+    <p className="muted">{item.category} · {item.subtype} · {item.stage}</p>
     {item.client && <p>Client · {item.client}</p>}
-    {item.issue && <p>{item.issue}</p>}
-    <p className="muted">Updated {formatDate(item.updated_at)}</p>
-  </div><div className="phase-actions">{children}</div></li>
+    {item.financial.length > 0 && <p>{item.financial.join(' · ')}</p>}
+    {item.needs_review && <CitizenStatus tone="attention">Reconsideration requested</CitizenStatus>}
+    {!!item.discrepancy_count && <Link className="text-link" to={base + item.id + '/evidence-analysis#contradictions'}>{item.discrepancy_count} discrepancies</Link>}
+    {item.issue && <p className="pro-action">{item.issue}</p>}
+    <div className="phase-actions">{children}</div>
+  </li>
 }
 
 export function AdvocateDashboard() {
   const data = useResource(professional.index)
   const { account } = useSession()
   const cases = data.data?.cases.filter(item => !item.archived) ?? []
-  const priorities = [...cases].filter(item => item.needs_review || item.issue)
-    .sort((a, b) => Number(b.needs_review) - Number(a.needs_review)).slice(0, 5)
+  const priorities = [...cases].filter(item => item.needs_review || item.issue || item.affected_drafts.length || item.discrepancy_count)
+    .sort((a, b) => Number(b.needs_review) - Number(a.needs_review)).slice(0, 6)
+  const metrics = [
+    ['Active cases', cases.length], ['Independent', cases.filter(row => !row.shared).length], ['Citizen-shared', cases.filter(row => row.shared).length],
+  ] as const
   return <><PageHeading title={account ? 'Welcome, ' + account.name : 'Advocate Dashboard'}>
-    <Link className="button button-primary" to={base + 'new'}>Create New Case</Link>
+    <Link className="button button-primary" to={base + 'new'}><Plus size={17} /> Create New Case</Link>
   </PageHeading>
-    {!data.data ? <ResourceState error={data.error} retry={data.retry} label="advocate workspace" /> : <div className="phase-stack">
-      <section className="panel detail-panel"><h2>Needs your attention</h2>
-        {data.data.requests.length > 0 && <ul className="phase-findings">{data.data.requests.map(item => <li key={item.id}>
-          <Link className="text-link" to="/advocate/client-requests">{item.case_title}</Link>
-          <p>{item.purpose || 'Pending client request'}</p></li>)}</ul>}
-        {priorities.length > 0 ? <ul className="professional-list">{priorities.map(item => <RecordRow item={item} key={item.id}>
-          {item.needs_review && <strong>Review affected by new evidence</strong>}<Link className={button} to={base + item.id}>Continue investigation</Link>
-        </RecordRow>)}</ul> : !data.data.requests.length && <p className="muted">There are no pending requests or investigation priorities recorded.</p>}
-      </section>
-      <section className="panel detail-panel"><h2>Recent cases</h2>
-        {cases.length ? <ul className="professional-list">{cases.slice(0, 6).map(item => <RecordRow item={item} key={item.id}>
-          <Link className={button} to={base + item.id}>Open case</Link></RecordRow>)}</ul> : <p className="muted">New and shared cases appear here.</p>}
-      </section>
-      <section className="panel detail-panel"><h2>Recent evidence and drafts</h2>
-        {!data.data.evidence.length && !data.data.drafts.length && <p className="muted">There are no accessible evidence records or drafts yet.</p>}
-        <ul className="phase-findings">
-          {data.data.evidence.map(item => <li key={item.id}><Link className="text-link" to={base + item.case_id + '/documents?document=' + item.id}>{item.name}</Link>
-            <p className="muted">{item.case_title} · Uploaded {formatDate(item.at)}</p></li>)}
-          {data.data.drafts.map(item => <li key={item.id}><Link className="text-link" to={item.case_id ? base + item.case_id + '/reports-drafts' : '/advocate/drafting'}>{item.title}</Link>
-            <p className="muted">Draft · {formatDate(item.updated_at)}</p></li>)}
-        </ul>
-      </section>
+    {!data.data ? <ResourceState error={data.error} retry={data.retry} label="advocate workspace" /> : <div className="pro-dashboard">
+      <CitizenSurface title="Work queue" className="pro-queue">
+        {priorities.length > 0 || data.data.requests.length > 0 ? <ul>
+          {data.data.requests.slice(0, 3).map(item => <li key={item.id}><Link to="/advocate/client-requests"><ClipboardCheck size={19} />
+            <div><strong>Review client request</strong><p className="muted">{item.case_title}</p></div><ArrowRight size={17} /></Link></li>)}
+          {priorities.map(item => {
+            const next = item.needs_review ? ['Reconsider a professional finding', '/evidence-analysis#review'] :
+              item.affected_drafts.length ? ['Review a report affected by changes', '/reports-drafts'] :
+              item.discrepancy_count ? ['Review the current discrepancies', '/evidence-analysis#contradictions'] : [item.issue, '/investigation#gaps']
+            return <li key={item.id}><Link to={base + item.id + next[1]}><Scale size={19} />
+              <div><strong>{next[0]}</strong><p className="muted">{item.title}</p></div><ArrowRight size={17} /></Link></li>
+          })}
+        </ul> : <><p className="muted">Start an independent matter, upload a judgment, or open an accepted client request.</p>
+          <Link className={button} to={base + 'new'}>Open case intake</Link></>}
+      </CitizenSurface>
+      <CitizenSurface title="Case load"><dl className="pro-metrics">{metrics.map(([name, count]) => <div key={name}><dt>{name}</dt><dd>{count}</dd></div>)}
+        <div><dt>Pending requests</dt><dd>{data.data.pending_count}</dd></div></dl>
+        <Link className="text-link" to="/advocate/cases">Open My Cases</Link></CitizenSurface>
+      <CitizenSurface title="Recent evidence and drafts" className="pro-activity">
+        {!data.data.evidence.length && !data.data.drafts.length && <p className="muted">Uploaded records and saved drafts appear here.</p>}
+        <ul>{data.data.evidence.slice(0, 4).map(item => <li key={item.id}><Link to={base + item.case_id + '/documents?document=' + item.id}>
+          <FileText size={17} /><div><strong>{item.name}</strong><p className="muted">{item.case_title} · {formatDate(item.at)}</p></div></Link></li>)}
+          {data.data.drafts.slice(0, 2).map(item => <li key={item.id}><Link to={item.case_id ? base + item.case_id + '/reports-drafts' : '/advocate/drafting'}>
+            <FileText size={17} /><div><strong>{item.title}</strong><p className="muted">Draft · {formatDate(item.updated_at)}</p></div></Link></li>)}</ul>
+      </CitizenSurface>
+      <CitizenSurface title="Recently updated cases" className="pro-activity"><ul>{cases.slice(0, 4).map(item => <li key={item.id}>
+        <Link to={base + item.id + '/case-updates'}><FolderOpen size={17} /><div><strong>{item.title}</strong><p className="muted">{formatDate(item.updated_at)}</p></div></Link></li>)}</ul>
+        {!cases.length && <p className="muted">No active cases yet.</p>}</CitizenSurface>
     </div>}</>
 }
 
@@ -62,31 +79,43 @@ export function AdvocateCases() {
   const [query, setQuery] = useState('')
   const [origin, setOrigin] = useState('all')
   const [stage, setStage] = useState('all')
+  const [category, setCategory] = useState('')
+  const [sort, setSort] = useState('updated')
+  const [limit, setLimit] = useState(12)
+  const search = useDeferredValue(query.trim().toLocaleLowerCase('en-IN'))
   const [removing, setRemoving] = useState<Index['cases'][number]>()
   const action = useAction()
   const cases = resource.data?.cases ?? []
   const filtered = cases.filter(item => (origin === 'all' || item.shared === (origin === 'shared')) &&
-    (stage === 'all' || item.stage === stage) &&
-    (item.title + ' ' + item.category + ' ' + item.client).toLocaleLowerCase('en-IN').includes(query.trim().toLocaleLowerCase('en-IN')))
+    (stage === 'all' || item.stage === stage) && (!category || item.category === category) &&
+    (item.title + ' ' + item.category + ' ' + item.client).toLocaleLowerCase('en-IN').includes(search))
+  if (sort === 'title') filtered.sort((a, b) => a.title.localeCompare(b.title))
+  if (sort === 'review') filtered.sort((a, b) => Number(b.needs_review) - Number(a.needs_review))
   return <><PageHeading title="My Cases"><Link className="button button-primary" to={base + 'new'}>Create New Case</Link></PageHeading>
-    <div className="panel detail-panel"><div className="professional-filters">
+    <div className="phase-stack"><div className="panel detail-panel professional-filters">
       <label>Search cases<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Title, client or legal category" /></label>
       <label>Case source<select value={origin} onChange={event => setOrigin(event.target.value)}><option value="all">All cases</option>
         <option value="independent">Independent</option><option value="shared">Citizen-shared</option></select></label>
       <label>Investigation stage<select value={stage} onChange={event => setStage(event.target.value)}><option value="all">All stages</option>
         {[...new Set(cases.map(item => item.stage))].map(item => <option key={item}>{item}</option>)}</select></label>
+      <label>Category<select value={category} onChange={event => setCategory(event.target.value)}><option value="">All categories</option>
+        {[...new Set(cases.map(item => item.category))].map(item => <option key={item}>{item}</option>)}</select></label>
+      <label>Sort<select value={sort} onChange={event => setSort(event.target.value)}><option value="updated">Recently updated</option>
+        <option value="review">Review needed</option><option value="title">Case title</option></select></label>
     </div>
       {!removing && <ActionFeedback action={action} />}
       {!resource.data ? <ResourceState label="cases" error={resource.error} retry={resource.retry} /> :
-        filtered.length ? <ul className="professional-list">{filtered.map(item => <RecordRow key={item.id} item={item}>
+        filtered.length ? <ul className="pro-cards">{filtered.slice(0, limit).map(item => <RecordRow key={item.id} item={item}>
           <Link className={button} to={base + item.id}>Open case</Link>
-          {!item.shared && <details><summary>Manage case</summary><div className="professional-options">
+          {!item.shared && <details className="case-management cit-menu-wrap"><summary className="icon-button" aria-label={'Manage ' + item.title}><MoreHorizontal size={19} /></summary><div className="professional-options">
+            <Link to={base + item.id + '/edit'}>Edit case</Link>
             <button className="text-link" type="button" onClick={() => void action.run(async () => {
               await api.updateCase(item.id, { status: item.archived ? 'open' : 'closed' }); resource.retry()
             }, item.archived ? 'Case reopened.' : 'Case archived.')}>{item.archived ? 'Reopen' : 'Archive'}</button>
             <button className="text-link" type="button" onClick={() => setRemoving(item)}>Delete</button>
           </div></details>}
         </RecordRow>)}</ul> : <p className="muted">No cases match the current filters.</p>}
+      {filtered.length > limit && <button className={button} type="button" onClick={() => setLimit(limit + 12)}>Show more cases</button>}
     </div>
     <ActionDialog open={!!removing} title="Permanently delete this independent case?" confirmLabel="Delete case" danger busy={action.busy}
       error={action.error} onClose={() => setRemoving(undefined)} onConfirm={() => {
@@ -95,30 +124,35 @@ export function AdvocateCases() {
       }}>{removing?.title}</ActionDialog>
   </>
 }
-
 export function AdvocateNewCase() {
   const data = useResource(api.cases)
   const [mode, setMode] = useState<'dispute' | 'documents' | 'shared'>('dispute')
   const [files, setFiles] = useState<File[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [preview, setPreview] = useState<{ title: string; category: string; subtype: string }>()
+  const [title, setTitle] = useState('')
+  const [progress, setProgress] = useState<{ name: string; value: number }>()
+  const lock = useRef(false)
   const saved = useRef('')
   const payload = useRef<object | undefined>(undefined)
   const uploaded = useRef(new Set<File>())
   const navigate = useNavigate()
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (mode === 'shared') return
+    if (mode === 'shared' || lock.current) return
     if (mode === 'documents' && !files.length && !saved.current) { setError('Select at least one document.'); return }
     setBusy(true); setError('')
+    lock.current = true
     const fields = new FormData(event.currentTarget)
     try {
       payload.current ??= { request_id: crypto.randomUUID(), mode, description: fields.get('description'), client: fields.get('client'),
-        location: fields.get('location'), objective: fields.get('objective') }
+        location: fields.get('location'), objective: fields.get('objective'), title }
       if (!saved.current) saved.current = (await professional.create(payload.current)).id
       for (const file of files) {
         if (uploaded.current.has(file)) continue
-        await phase2.upload(saved.current, file, 'other')
+        setProgress({ name: file.name, value: 0 })
+        await preparationApi.upload(saved.current, file, value => setProgress({ name: file.name, value }))
         uploaded.current.add(file)
       }
       await professional.identify(saved.current)
@@ -126,14 +160,23 @@ export function AdvocateNewCase() {
     } catch (error) {
       if (!saved.current) payload.current = undefined
       setError(readableError(error))
-    } finally { setBusy(false) }
+    } finally { lock.current = false; setBusy(false); setProgress(undefined) }
+  }
+  function queue(items: File[]) {
+    if (lock.current) return
+    const invalid = items.filter(item => !validDocument(item))
+    setError(invalid.length ? 'Unsupported or empty files: ' + invalid.map(item => item.name).join(', ') : '')
+    setFiles(current => [...new Map([...current, ...items.filter(validDocument)].map(item =>
+      [item.name + item.size + item.lastModified, item])).values()])
   }
   const shared = data.data?.filter(item => !item.can_edit)
   return <><PageHeading title="Create New Case" description="Choose the material you want to investigate." />
-    <section className="panel detail-panel"><div className="professional-filters">
-      <label>Case intake method<select value={mode} disabled={busy || !!saved.current} onChange={event => setMode(event.target.value as typeof mode)}>
-        <option value="dispute">Investigate a legal dispute</option><option value="documents">Analyze legal documents or a court decision</option>
-        <option value="shared">Continue a citizen-shared case</option></select></label></div>
+    <section className="panel detail-panel"><div className="pro-intake-modes" role="group" aria-label="Case intake method">
+      {([{ key: 'dispute', label: 'Independent dispute', hint: 'Start with a reported matter' },
+        { key: 'documents', label: 'Document-first investigation', hint: 'Start with legal records' },
+        { key: 'shared', label: 'Citizen-shared case', hint: 'Open an existing connection' }] as const).map(item =>
+        <button key={item.key} type="button" disabled={busy || !!saved.current} aria-pressed={mode === item.key}
+          onClick={() => { setMode(item.key); setPreview(undefined); setError('') }}><strong>{item.label}</strong><small>{item.hint}</small></button>)}</div>
       {mode === 'shared' ? <div className="form-stack">
         {!data.data ? <ResourceState error={data.error} retry={data.retry} label="shared cases" /> : shared?.length ?
           <ul className="phase-findings">{shared.map(item => <li key={item.id}><Link className="text-link" to={base + item.id}>{item.title}</Link><p>{item.category}</p></li>)}</ul> :
@@ -148,11 +191,27 @@ export function AdvocateNewCase() {
         </div>
         <label>{mode === 'documents' ? 'Context, if available' : 'Description of the dispute'}
           <textarea name="description" rows={5} maxLength={10000} minLength={mode === 'dispute' ? 12 : undefined}
-            required={mode === 'dispute'} readOnly={!!saved.current} /></label>
+            onChange={() => setPreview(undefined)} required={mode === 'dispute'} readOnly={!!saved.current} /></label>
+        <div className="form-columns"><label>Case title <span className="optional-label">Optional</span><input name="title" maxLength={140}
+          value={title} placeholder={preview?.title || 'Suggested during case setup'} onChange={event => setTitle(event.target.value)} readOnly={!!saved.current} /></label>
+          <div><button type="button" className={button} disabled={busy || !!saved.current} onClick={event => {
+            const form = event.currentTarget.form
+            if (!form) return
+            const fields = new FormData(form)
+            void professional.preview({ request_id: crypto.randomUUID(), mode, description: fields.get('description') })
+              .then(setPreview).catch(problem => setError(readableError(problem)))
+          }}>Preview classification</button>
+            {preview && <p role="status" className="muted">{preview.title ? preview.category + ' · ' + preview.subtype : 'Case type will use the uploaded document.'}</p>}</div></div>
         <label>Client objective<textarea name="objective" rows={2} maxLength={1500} readOnly={!!saved.current} /></label>
-        <label>Supporting documents<input type="file" multiple accept=".pdf,.docx,.txt,.jpg,.jpeg,.png" disabled={busy}
-          onChange={event => setFiles(Array.from(event.target.files ?? []))} /></label>
-        {!!files.length && <ul className="phase-findings">{files.map((file, index) => <li key={file.name + index}>{file.name}</li>)}</ul>}
+        <div className="cit-drop-zone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); queue(Array.from(event.dataTransfer.files)) }}>
+          <label>Choose or drop legal records<input type="file" multiple accept={acceptedDocuments} disabled={busy}
+            onChange={event => { queue(Array.from(event.target.files ?? [])); event.target.value = '' }} /></label>
+        </div>
+        {!!files.length && <ul className="cit-file-list">{files.map((file, index) => <li key={file.name + index}><FileText size={16} aria-hidden="true" />{file.name}
+          <button className="button button-text" type="button" disabled={busy || uploaded.current.has(file)}
+            onClick={() => setFiles(current => current.filter(item => item !== file))}>Remove</button></li>)}</ul>}
+        {progress && <div role="status" className="cit-upload-progress"><p>{progress.value === 1 ? 'Reading ' : 'Uploading '}{progress.name}</p>
+          <progress max={1} value={progress.value} aria-label="Current file transfer" /></div>}
         <button className="button button-primary w-fit" type="submit" disabled={busy}>{busy ? 'Preparing case…' : saved.current ? 'Retry case setup' : 'Analyze and create case'}</button>
       </form>}
     </section>

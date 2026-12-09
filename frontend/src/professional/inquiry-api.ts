@@ -52,7 +52,7 @@ export interface Graph {
   root: string; branches: { id: string; label: string; children: string[] }[]; nodes: GraphNode[]; edges: GraphEdge[]
 }
 export interface Inquiry {
-  title: string; shared: boolean; summary: string; findings: Claim[]; comparisons: Comparison[];
+  title: string; shared: boolean; summary: string; revision: string; findings: Claim[]; comparisons: Comparison[];
   events: Event[]; gaps: Gap[]; issues: Issue[]; arguments: Argument[];
   procedure: { title: string; assessment: string; sources: LegalSource[] }[];
   strategies: { title: string; objective: string; weakness: string; step: string; issue_id: string; sources: Source[]; law: LegalSource[] }[];
@@ -63,7 +63,7 @@ export interface Inquiry {
 
 const path = (caseId: string) => '/cases/' + caseId + '/professional/investigation'
 export const inquiry = {
-  read: (caseId: string, signal?: AbortSignal) => request<Inquiry>(path(caseId), 'GET', undefined, signal),
-  review: (caseId: string, id: string, body: object) =>
-    request<Inquiry>(path(caseId) + '/reviews/' + id, 'PUT', body),
+  read: (caseId: string, signal?: AbortSignal, graph = false) => request<Inquiry>(path(caseId) + '?graph=' + String(graph), 'GET', undefined, signal),
+  review: (caseId: string, id: string, body: object, graph = false) =>
+    request<Inquiry>(path(caseId) + '/reviews/' + id + '?graph=' + String(graph), 'PUT', body),
 }

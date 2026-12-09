@@ -3,13 +3,13 @@ import re
 from functools import lru_cache
 
 from ..config import ROOT
+from ..intelligence.numbers import AMOUNT
 from ..intelligence.provider import Gemini, GenerationUnavailable, fingerprint
 from .schemas import DecoderFinding, DecoderOutput, DecoderResult, PassageView
 
 FIXTURES = ROOT / "examples/pune-rental"
 DECODER_VERSION = 1
 
-AMOUNT = re.compile(r"(?:₹|Rs\.?\s*|INR\s*)\s*\d[\d,]*(?:\.\d{1,2})?", re.I)
 DATE = re.compile(
     r"\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2}|"
     r"\d{1,2}\s+(?:Jan\w*|Feb\w*|Mar\w*|Apr\w*|May|Jun\w*|Jul\w*|Aug\w*|"

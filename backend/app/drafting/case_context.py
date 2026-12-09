@@ -7,7 +7,7 @@ from ..intelligence.provider import fingerprint
 from ..intelligence.resolution.legal import citation
 from ..intelligence.resolution.service import plan_for
 from ..legal.sources import checked_passage
-from .registry import FIELDS, GENERAL, GROUNDED, REGISTRY
+from .registry import CONSUMER_FORMAT_REVIEW, FIELDS, GENERAL, GROUNDED, REGISTRY
 
 
 @dataclass
@@ -29,6 +29,9 @@ class CaseContext:
 
     def fields(self):
         preferred = next((item.label for item in self.plan.options if item.key == self.plan.preference.remedy), self.overview.outcome)
+        alternatives = [item.label for item in self.plan.options if item.key in self.plan.preference.alternatives]
+        if alternatives:
+            preferred += ". If unavailable, please consider these alternatives: " + "; ".join(alternatives)
         return {"relief": preferred, "recipient": next((field.value for file in self.files
                 if file.reading.kind == "invoice" and file.extraction == "complete" and file.review not in ("changed", "needs_review")
                 for field in file.reading.findings if field.key == "seller"), "")}
@@ -70,6 +73,7 @@ def recommendations(context: CaseContext):
                 file.extraction == "complete" and file.review not in ("needs_review", "changed") for file in context.files):
             keys.append(("reconsideration", "now", "A diagnostic record is available for the unresolved warranty issue."))
         keys.append(("complaint", "later" if context.step("written").status == "completed" else "now", "Your selected outcome is " + remedy.lower() + "."))
+        keys.append(("complaint_email", "optional", "Send a concise written follow-up that records your requested outcome."))
         if context.authority("helpline"):
             keys.append(("grievance", "later" if context.step("helpline").status == "completed" else "now",
                          "The National Consumer Helpline can route the unresolved grievance."))
@@ -114,8 +118,7 @@ def describe(context, key):
         "fields": [{"key": field, "label": FIELDS[field], "value": fields.get(field, "")} for field in template.fields],
         "status": "Information to confirm" if any(not fields.get(field) for field in template.fields) else "Available to prepare",
         "classification": GROUNDED if grounded else GENERAL, "authority": template.authority, "jurisdiction": template.jurisdiction,
-        "version": template.version, "formatting": template.formatting + (
-            " Maharashtra publishes separate paper-filing guidance. Confirm which instructions apply to your filing method." if key == "commission" and context.local_sources else ""),
+        "version": template.version, "formatting": template.formatting + (" " + CONSUMER_FORMAT_REVIEW if key in ("commission", "affidavit") else ""),
         "sources": sources, "mandatory_sections": list(template.sections), "optional_sections": ["Selected supporting records"],
         "official_form": {"title": "National Commission complaint proforma", "classification": "Official prescribed form",
                           "link": "https://e-jagriti.gov.in/help-docs/cc"} if national_form else None,

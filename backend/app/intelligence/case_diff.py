@@ -30,14 +30,15 @@ def case_projection(context):
              for file in context.files}
     claims = {}
     for row in investigation.findings:
-        sources = [*row.claim.sources, *(source for link in (*row.supports, *row.conflicts) for source in link.sources)]
+        related = (*row.supports, *row.conflicts, *row.qualifying)
+        sources = [*row.claim.sources, *(source for link in related for source in link.sources)]
         claims[row.claim.id] = entry(row.claim.description,
             f"{row.status.replace('_', ' ').capitalize()}. {row.explanation}" +
             (f" Review: {row.review.replace('_', ' ')}. {row.clarification or row.review_note}" if row.review != "unreviewed" else ""),
             sources)
-        if row.supports or row.conflicts:
+        if related:
             claims[row.claim.id]["detail"] = sorted((link.statement, source.document_id or source.id)
-                                                   for link in (*row.supports, *row.conflicts) for source in link.sources)
+                                                   for link in related for source in link.sources)
     if context.kind == "consumer" and (context.step("technical") or context.step("technical_follow_up")):
         reports = [file for file in context.files if file.reading.kind == "diagnosis" and file.extraction == "complete" and
                    file.review not in ("changed", "needs_review") and "observations" not in file.reading.missing]
@@ -47,6 +48,14 @@ def case_projection(context):
                        if reports else "The available records do not establish the technical cause. A complete diagnostic report is outstanding.")
         claims["technical-basis"] = entry("Technical basis for the reported fault", description,
             [part.source for file in reports for part in file.reading.findings if part.key in ("observations", "problem")])
+    if context.kind == "consumer":
+        terms = [item for file in context.files if file.extraction == "complete" and file.reading.kind == "warranty" and
+                 file.review not in ("needs_review", "changed") for item in file.reading.findings
+                 if item.key in ("warranty_exclusion", "warranty_repair", "warranty_replacement")]
+        if terms:
+            rights["Recorded warranty terms"] = entry("Recorded warranty terms",
+                "The uploaded terms contain coverage conditions. Compare the applicable exclusion with the inspection findings and request a written decision.",
+                [item.source for item in terms])
     timelines = defaultdict(dict)
     for event in investigation.timeline:
         group = fingerprint(event.title, sorted(event.parties))

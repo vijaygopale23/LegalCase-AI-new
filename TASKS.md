@@ -124,3 +124,75 @@
 - [ ] Complete a full accessibility and usability evaluation with representative users and broader document samples.
 - [ ] Measure attribution and evidence-gap precision on additional independently reviewed examples. Expand public coverage and representative human evaluation.
 - [ ] Verify production HTTPS, backup restoration and deployment when a target and authorization are provided.
+
+## Final redevelopment · Phase 1
+
+- [x] Extract explicit currency, Indian scale words and typed financial purposes. Keep warranty durations, rent, deposits and compensation in separate categories.
+- [x] Extract warranty exclusions, repair and replacement conditions, and diagnostic method and scope from passages. Reuse document relationships across citizen and advocate views, and surface incomplete readings with concrete review instructions.
+- [x] Focus professional research on the requested issue and authorized facts. Guard unsupported provisions, distinguish statutory definitions, and use verified consideration thresholds when the amount is sufficiently identified. Vary Legal Aid follow-up guidance as facts change.
+- [x] Extract explicitly labelled drafting instructions and include authorized warranty changes and qualifying evidence in Case Updates.
+- [x] Compare weighted fusion with equal fusion, BM25 and MiniLM. Add held-out numeric passages and request components to the reproducible evaluation.
+- [x] Exercise all three Phase 1 verification cases in Chrome. Recheck the warrantied purchase, the uploaded exclusion and authorization, the rental discrepancy and revocation, and the official judgment’s final disposition.
+- [x] Pass all 88 backend tests with public judgment, precedent and historical statute assertions enabled. Pass ESLint, TypeScript and the Vite production build. Keep the saved test results and browser evidence in the ignored QA directory.
+- [ ] Expand entity and transaction disambiguation, time-specific legal applicability, multilingual question decomposition, document type coverage and independent legal evaluation. See [Phase 1 verification](evaluation/REDEVELOPMENT.md).
+
+## Final redevelopment · Phase 2
+
+- [x] Build the responsive citizen shell, dashboard, searchable case cards, guided intake, and Settings around actual case and account data.
+- [x] Redesign all seven citizen case tabs. Reuse the existing evidence and citation services, exact passage links, and Simple and Detailed views.
+- [x] Group preparation records, support multi-select clarification, add document filters and original PDF preview, and present evidence in tables, comparisons, and timelines.
+- [x] Save primary and alternative remedies, display the interactive roadmap, and retain approval and stale-draft checks for PDF and DOCX exports.
+- [x] Link Find an Advocate and Messages to existing invitations, real unread counts, and scoped conversations. Preserve the earlier My Advocate URL.
+- [x] Migrate a copy of the Phase 1 SQLite fixture from version 13 to 14 and verify existing cases, accounts, documents, preferences, and foreign keys.
+- [x] Pass 14 Chrome checks across warranty, rental, onboarding, case management, legacy navigation, sharing and revocation, and responsive and accessibility spot checks. Inspect screenshots and validate approved PDF and DOCX outputs.
+- [x] Pass all 92 backend regression tests with public judgment, precedent and historical statute assertions enabled.
+- [x] Pass ESLint, TypeScript and the production build. Split the initial JavaScript bundle from approximately 521 kB to 379 kB.
+- [x] Rerun the local public retrieval and evidence evaluation. Record the corpus version, performance and accessibility observations, exports, and screenshot paths in [Citizen Portal verification](evaluation/CITIZEN-PORTAL.md).
+- [ ] Evaluate with representative users and assistive technology across additional browsers. The implemented interface language preference currently applies to Legal Aid conversations.
+
+## Final redevelopment · Phase 3
+
+- [x] Introduce the compact advocate portal shell, professional work queue, case filters, three intake modes, scoped Messages, client requests, and profile navigation.
+- [x] Distinguish executive and judicial overviews, add three-panel document inspection, and keep source-linked comparisons, reviews, and chronologies.
+- [x] Consolidate the Argument–Evidence Matrix by legal issue. Separate claims, legal reasoning, and activity, and apply registered consumer monetary bands conditionally.
+- [x] Render the viewer-scoped NetworkX graph on a radial React Flow canvas with expandable branches, typed edges, direct review, a structured list, and current-scope PNG export.
+- [x] Preserve the existing Studio, draft approval, and export services. Add optional investigation report sections and reduce duplicate report claims.
+- [x] Keep citizen intake text in the signed-in session. Apply shared typography, sidebar, and content-driven dashboard sizing.
+- [x] Pass 14 advocate and 14 citizen Chrome checks, verify the judicial source, inspect graph layouts, and validate the approved report PDF and DOCX.
+- [x] Verify schema compatibility on copies of synthetic databases. Pass ESLint, TypeScript and the production build. Record the local retrieval evaluation, browser captures, exports and remaining limits in [Advocate Portal verification](evaluation/ADVOCATE-PORTAL.md).
+- [x] Pass 94 backend tests with the registered judgment, precedent, and historical statute checks enabled. Pass the focused sharing-scope retest after tightening the history invalidation.
+- [ ] Expand multi-party entity matching and independent legal-quality evaluation. Test representative assistive technologies and browsers.
+
+## Final redevelopment · Phase 4
+
+- [x] Add topic-scoped conversation memory, attributed evidence updates, complaint email drafts and selected-fact citizen case conversion.
+- [x] Resolve supported advocate subsections, show verified consumer consideration bands, reason about new technical findings and reject unsupported legal premises.
+- [x] Register official BNSS extracts for sections 173, 174 and 531. Check the effective date and explain the limited historical coverage.
+- [x] Restrict Gemini to approved fictional Legal Aid prompts with per-message confirmation. Keep the existing model, add bounded retries and verify one live synthetic request.
+- [x] Update both chat layouts, citation inspection, history, composer and notice handoff. Refine the existing viewer-scoped evidence map.
+- [x] Run labelled current and baseline chatbot services and repeat the retrieval and evidence benchmarks. Record results in [Phase 4 chatbot verification](evaluation/AI-CHATBOTS.md).
+- [x] Pass ten grouped Chrome chatbot checks, 14 citizen and 14 advocate portal regression groups, the direct concurrent revocation test, TypeScript, ESLint and the production build. Verify working and approved research exports.
+- [x] Pass all 99 backend tests with the registered judgment, precedent and historical consumer statute checks enabled.
+- [ ] Expand verified coverage for employment, debt recovery and historical criminal procedure. Extend multilingual equivalence, test with representative users and assistive technologies, and validate legal quality independently.
+
+## Final redevelopment · Phase 5
+
+- [x] Audit 21 advocate and 20 citizen template types, distinguish their scope and review requirements, and verify official Consumer Commission and Helpline sources. Preserve saved template versions. See [Template audit](evaluation/TEMPLATE-AUDIT.md).
+- [x] Add instruction classification, party and chronology extraction, conditional consumer assessment, case-backed annexures, and the searchable template catalogue. Keep standalone and case drafting on the same service.
+- [x] Add individual filing components, the indexed working PDF packet, and English, Hindi and Marathi complaint-email framing. Preserve explicit review, working-export labels, and selective regeneration.
+- [x] Exercise every template type through the API with synthetic or public inputs. Render and inspect representative PDFs and validate editable DOCX packages. See [Drafting Studio verification](evaluation/DRAFTING-STUDIO.md).
+- [x] Pass the five grouped Chrome drafting workflows, 14 citizen portal groups, 14 advocate portal groups, ten chatbot groups, ESLint, TypeScript and the Vite production build.
+- [x] Pass the 102-test backend suite with public judgment, precedent and historical consumer statute assertions enabled. Run focused drafting, approval and memorandum handoff checks.
+- [ ] Verify native Word visual rendering and perform representative independent professional and accessibility reviews.
+
+## Final redevelopment · Phase 6
+
+- [x] Review professional conduct sources and restrict discovery to opt-in fictional fixtures. Preserve private invitations and Legal Aid.
+- [x] Implement structured profiles, eligibility-aware request availability, local matching, explanations, filters and case-specific profile selection.
+- [x] Add dedicated Messages with automatic refresh, case-scoped attachments, explicit evidence promotion and multi-item evidence review.
+- [x] Run the fictional ranking benchmark and five independent-session Chrome acceptance groups. Record actual metrics and remaining limits in [Advocate matching](evaluation/ADVOCATE-MATCHING.md) and [Collaboration](evaluation/COLLABORATION.md).
+- [x] Verify advocate autosave, cross-section undo and redo, and the actual PDF preview in Chrome. Regenerate all 41 drafting template types and check localized PDF and DOCX samples.
+- [x] Pass all 104 backend tests with registered judgment, precedent and historical consumer statute checks enabled. Pass focused collaboration, account, migration and drafting retests, ESLint, TypeScript and the production build.
+- [x] Rerun 14 citizen, 14 advocate and 10 Legal Aid and Legal Research browser scenarios. Verify older Conversation links and message counts through the new Messages workspace.
+- [x] Migrate a copy of the Phase 5 fixture from SQLite schema 14 to 15, preserving all 64 pre-existing tables and 1,743 rows with zero foreign-key violations.
+- [ ] Complete native Word visual inspection, broader accessibility evaluation and independent regulatory review for any real-world discovery proposal.

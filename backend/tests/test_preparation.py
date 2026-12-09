@@ -33,6 +33,55 @@ def citizen(client, name="reader"):
     login(client, "citizen", name)
 
 
+def test_intake_preview_is_private_and_read_only_and_title_is_persisted(client):
+    route = "/api/assistant/preparation"
+    payload = {"request_id": str(uuid4()), "description": LAPTOP, "location": "Pune"}
+    assert client.post(route + "/preview", json=payload).status_code == 401
+    citizen(client)
+    preview = client.post(route + "/preview", json=payload)
+    assert preview.status_code == 200
+    assert preview.json()["category"] == "Consumer"
+    assert "laptop" in preview.json()["title"]
+    assert {item["label"]: item["value"] for item in preview.json()["facts"]}["Purchase amount"] == "₹65,000"
+    assert client.get(route).json() == []
+    customized = payload | {"title": "My warranty correspondence"}
+    result = client.post(route, json=customized)
+    assert result.status_code == 201
+    data = result.json()
+    assert data["title"] == customized["title"]
+    assert data["records_available"] == 0 < data["records_required"]
+    assert client.post(route, json=customized).json()["id"] == data["id"]
+    assert client.get(f"/api/cases/{data['id']}/preparation").json()["title"] == customized["title"]
+
+
+def test_rental_overview_keeps_rent_and_deposit_distinct(client):
+    citizen(client)
+    path = prepare(client, "I paid a rental security deposit of INR 30,000 and returned the keys in Pune.")
+    agreement = b"Rental agreement\nMonthly rent: INR 18,000.\nSecurity deposit: INR 30,000."
+    assert upload(client, path, "agreement.txt", agreement).status_code == 201
+    data = client.get(path + "/preparation").json()
+    facts = {item["label"]: item for item in data["facts"]}
+    assert "18,000" in facts["Monthly rent"]["value"]
+    assert "30,000" in facts["Security deposit"]["value"]
+    assert facts["Monthly rent"]["source"]["locator"] == "Line 2"
+
+
+def test_citizen_language_save_only_updates_the_selected_preference(client):
+    route = "/api/account/profile"
+    assert client.put(route + "/language", json={"language": "mr"}).status_code == 401
+    citizen(client)
+    profile = client.get(route).json()
+    save = client.put(route, json={"name": profile["account"]["name"], "email": profile["account"]["email"],
+                                  "location": "Pune", "phone": "0253 1234567", "language": "en"})
+    assert save.status_code == 200
+    assert client.put(route + "/language", json={"language": "invalid"}).status_code == 422
+    selected = client.put(route + "/language", json={"language": "mr"})
+    assert selected.status_code == 200
+    assert selected.json()["language"] == "mr"
+    assert selected.json()["location"] == "Pune"
+    assert selected.json()["phone"] == "0253 1234567"
+
+
 def test_laptop_intake_summary_evidence_updates_and_archive(client):
     citizen(client)
     path = prepare(client, LAPTOP)

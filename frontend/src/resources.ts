@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { readableError } from './api'
 
 export function useResource<T>(load: (signal: AbortSignal) => Promise<T>) {
@@ -16,10 +16,10 @@ export function useResource<T>(load: (signal: AbortSignal) => Promise<T>) {
     return () => controller.abort()
   }, [load, attempt])
 
-  function retry() {
+  const retry = useCallback(() => {
     setError('')
     setAttempt((current) => current + 1)
-  }
+  }, [])
 
   return { data, setData, error, retry }
 }

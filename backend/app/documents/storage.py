@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 
 from ..config import Settings
 from ..models import Document, FileDeletion
+from ..models.connections import ConversationFile
+from ..models.collaboration import Message
 
 logger = logging.getLogger(__name__)
 STORAGE_KEY = re.compile(r"[0-9a-f]{32}")
@@ -30,6 +32,8 @@ def queue_case_files(db: Session, case_id: str) -> None:
             select(Document.storage_key).where(Document.case_id == case_id),
         ).on_conflict_do_nothing()
     )
+    db.execute(insert(FileDeletion).from_select(["storage_key"], select(ConversationFile.storage_key).join(
+        Message, Message.id == ConversationFile.message_id).where(Message.case_id == case_id)).on_conflict_do_nothing())
 
 
 def queue_file(db: Session, key: str) -> None:

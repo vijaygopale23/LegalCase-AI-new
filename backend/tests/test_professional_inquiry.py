@@ -42,6 +42,11 @@ def test_warranty_scope_qualified_evidence_report_and_real_public_research(clien
     assert any(row["supporting"] for row in value["arguments"])
     assert {"Disputed claims", "Evidence gaps", "Supporting evidence"} <= {row["label"] for row in value["graph"]["branches"]}
     assert all(row["explanation"] for row in value["graph"]["edges"])
+    assert any(row["kind"] == "qualifies" and row["sources"] for row in value["graph"]["edges"])
+    assert not any(row["kind"] == "contradicts" for row in value["graph"]["edges"])
+    no_graph = payload(client.get(path + "/professional/investigation?graph=false"))
+    assert no_graph["graph"] is None and no_graph["findings"] == findings
+    assert not any(row["issue_id"] == "defect" and "65,000" in row["proposition"] for row in value["arguments"])
     assert any(row["kind"] == "passage" for row in value["graph"]["nodes"])
     for node in value["graph"]["nodes"]:
         for source in node["sources"]:
@@ -128,6 +133,7 @@ def test_inquiry_selective_sharing_and_revocation(client):
         "purpose": "Inspect deposit", "document_ids": [allowed["id"]], "evidence_analysis": True, "timeline": False}), 201)
     login(client, "advocate", "other-lawyer")
     assert client.get(path + "/professional/investigation").status_code == 404
+
     login(client, "advocate", "lawyer")
     payload(client.post("/api/sharing/inbox/" + invite["id"] + "/decision", json={"decision": "accept"}))
     current = read(client, path)
@@ -145,6 +151,41 @@ def test_inquiry_selective_sharing_and_revocation(client):
     assert client.delete(path + "/sharing/" + invite["id"]).status_code == 204
     login(client, "advocate", "lawyer")
     assert client.get(path + "/professional/investigation").status_code == 404
+
+def test_shared_activity_and_unread_counts_follow_current_invitation(client):
+    accounts(client)
+    case = payload(client.post("/api/cases", json={"title": "Synthetic tenancy", "category": "Civil",
+                   "description": "A tenant reports a disputed deposit payment."}), 201)
+    path = "/api/cases/" + case["id"]
+    original = file(client, path, "known.txt", "Tenant paid a security deposit of INR 30000.", "payment")
+    invite = payload(client.post(path + "/sharing", json={"email": "lawyer@example.com", "consent": True,
+        "purpose": "Review payment", "document_ids": [original["id"]], "messages": True, "evidence_analysis": True}), 201)
+    login(client, "advocate", "lawyer")
+    payload(client.post("/api/sharing/inbox/" + invite["id"] + "/decision", json={"decision": "accept"}))
+    assert not read(client, path)["changes"]
+    login(client, "citizen", "citizen")
+    new_file = file(client, path, "new-proof.txt", "Rental agreement. Monthly rent: INR 18000. Deposit: INR 30000.", "agreement")
+    payload(client.put(path + "/sharing/" + invite["id"] + "/documents", json={"document_ids": [original["id"], new_file["id"]]}))
+    assert client.post(path + "/threads/" + invite["id"] + "/messages", json={"body": "New fictional agreement uploaded."}).status_code == 201
+    login(client, "advocate", "lawyer")
+    assert next(row for row in payload(client.get("/api/sharing/inbox")) if row["id"] == invite["id"])["unread"] == 1
+    assert "new-proof.txt" in str(read(client, path)["changes"])
+    login(client, "citizen", "citizen")
+    payload(client.put(path + "/sharing/" + invite["id"] + "/documents", json={"document_ids": [original["id"]]}))
+    login(client, "advocate", "lawyer")
+    reopened = read(client, path)
+    assert not reopened["changes"] and "new-proof.txt" not in str(reopened)
+
+    login(client, "citizen", "citizen")
+    full = {"document_ids": [original["id"], new_file["id"]]}
+    payload(client.put(path + "/sharing/" + invite["id"] + "/documents", json=full))
+    login(client, "advocate", "lawyer")
+    assert read(client, path)["changes"]
+    login(client, "citizen", "citizen")
+    payload(client.put(path + "/sharing/" + invite["id"] + "/documents", json={"document_ids": [original["id"]]}))
+    payload(client.put(path + "/sharing/" + invite["id"] + "/documents", json=full))
+    login(client, "advocate", "lawyer")
+    assert not read(client, path)["changes"]
 
 
 def test_judgment_projects_court_reasoning_and_prior_procedure(client):

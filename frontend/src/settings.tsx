@@ -3,6 +3,8 @@ import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { request } from './api'
 import type { Account, PortalRole } from './api'
+import { useCitizenSession } from './citizen-session'
+import { CitizenSurface } from './citizen-ui'
 import { useResource } from './resources'
 import { useSession } from './session'
 import { PageHeading, ResourceState } from './ui'
@@ -44,7 +46,7 @@ function ProfileForm({ value, role, onSaved }: { value: Profile; role: PortalRol
     }, 'Profile changes saved.')
   }
 
-  return <section className="panel detail-panel">
+  return <section className="panel detail-panel" id="settings-profile">
     <h2>{professional ? 'Professional profile' : 'Personal profile'}</h2>
     {professional && <p><VerificationStatus verified={value.account.verification_status === 'verified'}
       rejected={value.account.verification_status === 'rejected'} /></p>}
@@ -55,10 +57,10 @@ function ProfileForm({ value, role, onSaved }: { value: Profile; role: PortalRol
         <label>Full name<input name="name" autoComplete="name" value={name} onChange={e => setName(e.target.value)} required maxLength={100} /></label>
         <label>Email address<input name="email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required maxLength={254} /></label>
         <label>Phone number <span className="optional-label">Optional</span><input name="phone" type="tel" autoComplete="tel" defaultValue={value.phone} maxLength={35} /></label>
-        <label>Preferred language<select name="language" defaultValue={value.language}>
+        {professional ? <label>Preferred language<select name="language" defaultValue={value.language}>
           <option value="auto">Use conversation language</option><option value="en">English</option><option value="hi">Hindi</option>
           <option value="mr">Marathi</option><option value="hinglish">Hinglish</option>
-        </select></label>
+        </select></label> : null}
         <label>{professional ? 'Professional address' : 'Location'}<input name="location" autoComplete={professional ? 'street-address' : 'address-level2'}
           defaultValue={value.location} maxLength={300} /></label>
         {professional && <>
@@ -149,6 +151,80 @@ function Security({ revision }: { revision: number }) {
   </section>
 }
 
+function CitizenPreferences({ value, update }: { value: Profile; update: (value: Profile) => void }) {
+  const { largeText, setLargeText } = useCitizenSession()
+  const action = useAction()
+  return <div id="settings-preferences"><CitizenSurface title="Language and accessibility">
+    <form className="form-stack" onSubmit={event => {
+      event.preventDefault()
+      const language = new FormData(event.currentTarget).get('language')
+      void action.run(async () => update(await request<Profile>(path + 'profile/language', 'PUT', { language })), 'Language preference saved.')
+    }}>
+      <ActionFeedback action={action} />
+      <label>Legal Aid conversation language<select name="language" defaultValue={value.language}>
+        <option value="auto">Use conversation language</option><option value="en">English</option><option value="hi">Hindi</option>
+        <option value="mr">Marathi</option><option value="hinglish">Hinglish</option>
+      </select></label>
+      <button className={small} disabled={action.busy} type="submit">Save language</button>
+    </form>
+    <label className="check-row cit-text-setting"><input type="checkbox" checked={largeText}
+      onChange={event => setLargeText(event.target.checked)} /> Larger text on this device</label>
+  </CitizenSurface></div>
+}
+
+type ProfessionalDetails = { jurisdiction: string; practice_areas: string[]; expertise: string[]; languages: string[];
+  qualifications: string[]; accepts_requests: boolean; contact_preference: 'platform' | 'ask_after_acceptance' }
+type ProfessionalSettings = { profile: ProfessionalDetails; practice_options: Record<string, string>; languages: string[]; review: string; reason: string; verification_material: boolean }
+const loadProfessional = (signal: AbortSignal) => request<ProfessionalSettings>('/account/professional-profile', 'GET', undefined, signal)
+
+function ProfessionalPreferences() {
+  const resource = useResource(loadProfessional)
+  const action = useAction()
+  const verification = useAction()
+  const { setAccount } = useSession()
+  const value = resource.data
+  return <section className="panel detail-panel" id="settings-practice"><h2>Practice and consultation availability</h2>
+    {!value ? <ResourceState label="professional practice settings" error={resource.error} retry={resource.retry} /> :
+      <form className="form-stack workspace-editor" onSubmit={event => {
+        event.preventDefault()
+        const fields = new FormData(event.currentTarget)
+        const lines = (key: string) => String(fields.get(key)).split('\n').map(item => item.trim()).filter(Boolean)
+        void action.run(async () => resource.setData(await request<ProfessionalSettings>('/account/professional-profile', 'PUT', {
+          jurisdiction: fields.get('jurisdiction'), practice_areas: fields.getAll('area'), expertise: lines('expertise'),
+          qualifications: lines('qualifications'), languages: fields.getAll('spoken'), accepts_requests: fields.has('available'), contact_preference: fields.get('contact'),
+        })), 'Professional settings saved.')
+      }}><ActionFeedback action={action} />
+        <p>These are your declarations. LegalCase-AI records account review separately.</p>
+        {value.reason && <p role="status">Administrator review · {value.review.replaceAll('_', ' ')}. {value.reason}</p>}
+        <label>Practice jurisdiction<input name="jurisdiction" maxLength={120} defaultValue={value.profile.jurisdiction} /></label>
+        <fieldset className="workspace-options"><legend>Practice areas</legend>{Object.entries(value.practice_options).map(([id, text]) =>
+          <label key={id}><input type="checkbox" name="area" value={id} defaultChecked={value.profile.practice_areas.includes(id)} />{text}</label>)}</fieldset>
+        <div className="form-columns"><label>Areas of expertise, one per line<textarea name="expertise" rows={3} maxLength={1200} defaultValue={value.profile.expertise.join('\n')} /></label>
+          <label>Qualifications, one per line<textarea name="qualifications" rows={3} maxLength={800} defaultValue={value.profile.qualifications.join('\n')} /></label></div>
+        <fieldset className="workspace-options"><legend>Languages</legend>{value.languages.map(item => <label key={item}><input type="checkbox" name="spoken" value={item}
+          defaultChecked={value.profile.languages.includes(item)} />{item}</label>)}</fieldset>
+        <label>Contact preference<select name="contact" defaultValue={value.profile.contact_preference}><option value="platform">Use case messages</option>
+          <option value="ask_after_acceptance">Ask me after acceptance</option></select></label>
+        <label className="check-row"><input type="checkbox" name="available" defaultChecked={value.profile.accepts_requests} /> Accept new connection requests</label>
+        <button type="submit" className={small} disabled={action.busy}>Save professional settings</button>
+      </form>}
+    {value && <details className="professional-source"><summary>Verification material</summary>
+      <p>Submit a PDF or image up to 2 MB for administrator review. It is available only to administrators and submitting a new record returns the account to pending verification.</p>
+      <form className="form-stack" onSubmit={event => {
+        event.preventDefault()
+        const file = new FormData(event.currentTarget).get('verification')
+        if (!(file instanceof File) || !file.size) return
+        void verification.run(async () => {
+          await request('/account/professional-profile/verification-material?' + new URLSearchParams({ name: file.name }), 'PUT', file)
+          setAccount((await request<Profile>('/account/profile')).account); resource.retry()
+        }, 'Verification record submitted.')
+      }}><ActionFeedback action={verification} /><label>Verification record<input type="file" name="verification" accept=".pdf,.png,.jpg,.jpeg" required /></label>
+        {value.verification_material && <p>A verification record is on file.</p>}
+        <button className={small} type="submit" disabled={verification.busy}>Submit for administrator review</button></form>
+    </details>}
+  </section>
+}
+
 export function SettingsPage({ role }: { role: PortalRole }) {
   const resource = useResource(readProfile)
   const { setAccount } = useSession()
@@ -156,17 +232,28 @@ export function SettingsPage({ role }: { role: PortalRole }) {
   const value = resource.data
   return <div className="phase-stack">
     <PageHeading title="Settings" />
+    {role === 'citizen' && <nav className="phase-actions cit-jump-links" aria-label="Settings sections">
+      <a className="text-link" href="#settings-profile">Personal profile</a><a className="text-link" href="#settings-preferences">Language and accessibility</a>
+      <a className="text-link" href="#settings-privacy">Privacy and case access</a><a className="text-link" href="#settings-security">Password and sessions</a>
+    </nav>}
+    {role === 'advocate' && <nav className="phase-actions cit-jump-links pro-settings-links" aria-label="Professional settings sections">
+      <a className="text-link" href="#settings-profile">Professional profile</a><a className="text-link" href="#settings-photo">Profile image</a>
+      <a className="text-link" href="#settings-practice">Practice and availability</a>
+      <a className="text-link" href="#settings-security">Password and sessions</a><a className="text-link" href="#settings-privacy">Privacy and case access</a>
+    </nav>}
     {!value ? <ResourceState label="account settings" error={resource.error} retry={resource.retry} /> : <>
       <ProfileForm value={value} role={role} onSaved={next => {
         if (next.account.email !== value.account.email) setRevision(previous => previous + 1)
         resource.setData(next); setAccount(next.account)
       }} />
-      <Photo value={value} />
-      <Security key={revision} revision={revision} />
-      <section className="panel detail-panel"><h2>Privacy and case access</h2>
+      <div id="settings-photo"><Photo value={value} /></div>
+      {role === 'advocate' && <ProfessionalPreferences />}
+      {role === 'citizen' && <CitizenPreferences value={value} update={resource.setData} />}
+      {role === 'advocate' && <div id="settings-security"><Security key={revision} revision={revision} /></div>}
+      <section className="panel detail-panel" id="settings-privacy"><h2>Privacy and case access</h2>
         <p>Case documents and settings stay in this installation. Optional external AI is limited to approved fictional inputs in development.</p>
         {role === 'citizen' ? <>
-          <Link className={small} to="/citizen/my-advocate">Manage connected advocates and sharing</Link>
+          <Link className={small} to="/citizen/find-advocate">Manage connected advocates and sharing</Link>
           <p className="muted">Revoking an invitation ends future access. Copies already downloaded remain outside the app.</p>
         </> : <>
           <Link className={small} to="/advocate/client-requests">Review shared case access</Link>
@@ -174,6 +261,7 @@ export function SettingsPage({ role }: { role: PortalRole }) {
         </>}
         <Link className="text-link" to={'/' + role + '/cases'}>Manage your case records</Link>
       </section>
+      {role === 'citizen' && <div id="settings-security"><Security key={revision} revision={revision} /></div>}
     </>}
   </div>
 }

@@ -6,11 +6,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from ..access import access_for
-from ..documents.catalog import passages_for
+from ..documents.catalog import catalog, passages_for
 from ..documents.decoder import AMOUNT
 from ..documents.professional import Extracted, ProfessionalFile, analyze_two
 from ..intelligence.matter import identify_matter
-from ..intelligence.preparation import locate
+from ..intelligence.preparation import OUTCOME, clauses, locate, warranty_details
+from ..intelligence.readiness import document_relationships
 from ..intelligence.provider import fingerprint
 from ..intelligence.resolution.legal import legal_material, references
 from ..models import ConnectionRequest, Document, DocumentExtraction, ProfessionalIntake, ProfessionalReading, ProfessionalReview, ProfessionalSnapshot
@@ -19,7 +20,7 @@ from .extract import normalize_amount
 from .service import current_state
 from .types import Source
 
-VERSION = 2
+VERSION = 3
 
 
 class Comparison(BaseModel):
@@ -56,6 +57,7 @@ class Workspace(BaseModel):
     objective: str = ""
     location: str = ""
     summary: str = ""
+    reported_account: str = ""
     shared: bool
     files: list[ProfessionalFile]
     findings: list[Finding] = Field(default_factory=list)
@@ -167,12 +169,15 @@ def load(db, case, user, services):
     comparisons = []
     extracted = []
     if access.evidence:
+        relationships = document_relationships(catalog(db, case.id, access.documents))
+        comparisons.extend(Comparison(title=item.label, status="Complementary records" if item.state == "context" else "Matching recorded amount",
+                                      explanation=item.detail, sources=item.sources) for item in relationships)
         extracted.extend(item for file in available for item in file.findings)
         if analysis.background:
             extracted.append(Extracted(key=fingerprint(case.id, "account"), group="Reported account", label="Case account",
                 value=analysis.background[:1800], status="Reported account",
                 source=Source(id="intake", kind="case", title="Case account", quote=analysis.background[:2000])))
-        for row in analysis.matrix:
+        for row in analysis.matrix if matter.key in ("rental", "housing") else ():
             claim = row.claim
             extracted.append(Extracted(key=fingerprint("statement", claim.id), group="Material facts",
                 label=claim.event + " · " + claim.attribute, value=claim.value, status="Document record" if claim.source.document_id else "Reported assertion", source=claim.source))
@@ -182,12 +187,12 @@ def load(db, case, user, services):
                     comparisons.append(Comparison(title=claim.event + " · " + claim.attribute, status="Supporting records",
                         explanation="The workbench linked these statements. Confirm that the sources concern the same event and parties.",
                         sources=[claim.source, *peers[:3]]))
-        for item in analysis.conflicts:
+        for item in analysis.conflicts if matter.key in ("rental", "housing") else ():
             if item.first.source.document_id and item.second.source.document_id and item.first.source.document_id != item.second.source.document_id:
                 comparisons.append(Comparison(title=item.first.event + " · " + item.first.attribute, status="Potential discrepancy",
                     explanation=item.explanation, sources=[item.first.source, item.second.source]))
         comparisons.extend(deposit_comparisons(available))
-        for gap in analysis.gaps:
+        for gap in analysis.gaps if matter.key in ("rental", "housing") else ():
             if gap.status == "available" or not gap.sources:
                 continue
             extracted.append(Extracted(key=fingerprint(case.id, "research-issue", gap.key), group="Legal issues",
@@ -253,6 +258,28 @@ def load(db, case, user, services):
             summary_parts.append("The records contain differing accounts that need review.")
         if summary_parts:
             summary = " ".join(summary_parts)
+    if access.evidence and matter.key == "warranty" and not judgment:
+        account = Source(id="intake", kind="case", title="Case account", quote=description)
+        parts = clauses(([account] if description else []) + [item.source for item in extracted if item.source.document_id])
+        facts, _, _, concise = warranty_details(description or class_text, parts)
+        if access.summary:
+            summary = concise
+        for fact in facts:
+            if fact.source and fact.state != "unknown":
+                finding = Finding(key=fingerprint("overview-fact", fact.label, fact.source.id), group="Material indicators",
+                                  label=fact.label, value=fact.value, status=fact.state.replace("_", " ").capitalize(),
+                                  source=fact.source, basis="")
+                findings.insert(0, finding)
+    if access.evidence and matter.key == "rental" and not judgment:
+        for file in catalog(db, case.id, access.documents):
+            if file.reading.kind != "agreement":
+                continue
+            for fact in file.reading.findings:
+                if fact.key in ("rent_amount", "deposit_amount"):
+                    findings.insert(0, Finding(key=fingerprint("rental-overview", fact.key, fact.source.id),
+                        group="Material indicators", label=fact.label, value=fact.value, status="Document record",
+                        source=fact.source, basis=""))
+    requested = OUTCOME.search(description) if access.description else None
     legal = []
     if access.evidence and not judgment and matter.key in ("consumer", "warranty", "rental"):
         kind = "rental" if matter.key == "rental" else "consumer"
@@ -269,8 +296,8 @@ def load(db, case, user, services):
     value = Workspace(title=label or (request.title if request else case.title),
         category=((request.category if request else case.category) if not access.owner else matter.category if matter.key != "other" else case.category),
         subtype=judgment.category if judgment else matter.subtype, stage=stage, procedural_position=procedural,
-        client=meta.client if meta else request.identity if request else "", objective=meta.objective if meta else "",
+        client=meta.client if meta else request.identity if request else "", objective=(meta.objective if meta else "") or (requested[1] if requested else ""),
         location=location if location != "Location to confirm" and (access.owner or access.evidence) else "",
-        summary=summary, shared=not access.owner, files=library, findings=findings[:320], comparisons=comparisons[:40],
+        summary=summary, reported_account=description, shared=not access.owner, files=library, findings=findings[:320], comparisons=comparisons[:40],
         priorities=priorities[:8], legal=legal, previous_reviews=previous[:30], updated_at=case.updated_at)
     return value

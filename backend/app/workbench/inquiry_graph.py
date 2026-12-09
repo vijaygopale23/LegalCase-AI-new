@@ -48,29 +48,43 @@ def build(value, files, saved=()):
                           [saved.source], "Reconsideration requested" if saved.reconsider else saved.state)
         relate(item, identifier, "reviewed by", "The reviewer recorded a separate professional assessment.", [saved.source])
 
-    node("case", "case", value.title, value.summary or "Current source-linked case investigation.")
+    headline = (f"{len(value.issues)} legal issues, {len(value.comparisons)} evidence comparisons, "
+                f"and {len(value.gaps)} open evidence gaps in this scope.")
+    if value.judgment:
+        headline = f"{sum(len(rows) for rows in value.judgment.values())} source-linked findings in the court record."
+    node("case", "case", value.title, headline)
     claims = {item.claim.id: item for item in value.findings}
     for item in value.findings:
         claim = item.claim
-        identifier = node("claim:" + claim.id, "claim", claim.description, item.explanation,
+        disputed = item.status == "conflicting" or bool(item.qualifying) or claim.atom.attribute in ("damage", "coverage")
+        identifier = node("claim:" + claim.id, "disputed claim" if disputed else "claim", claim.description, item.explanation,
                           claim.sources, item.status, "evidence-analysis#claim-" + claim.id)
         source_nodes(identifier, claim.sources)
         party = node("party:" + fingerprint(claim.atom.party), "party", claim.atom.party,
                      "Attribution recorded in the linked source.", claim.sources)
         relate(identifier, party, "made by", "The statement is attributed to this party or record author.", claim.sources)
         child("Parties and positions", party)
-        if item.status == "conflicting" or claim.atom.attribute in ("damage", "coverage"):
+        if disputed:
             child("Disputed claims", identifier)
-        elif item.supports:
+        if item.supports:
             child("Supporting evidence", identifier)
-        elif item.character == "Reported account" or claim.atom.event in ("purchase", "agreement", "deposit"):
+        if claim.atom.attribute == "amount":
+            child("Financial information", identifier)
+        elif claim.atom.attribute in ("observation", "diagnosis", "technical observation", "technical cause", "diagnostic_cause", "external_condition"):
+            child("Technical findings", identifier)
+        elif claim.atom.event in ("warranty", "warranty_terms") or claim.atom.attribute == "coverage":
+            child("Warranty conditions", identifier)
+        elif claim.atom.event in ("deduction", "handover", "agreement", "deposit"):
+            child({"deduction": "Deposit deductions", "handover": "Key handover", "agreement": "Tenancy and contracts",
+                   "deposit": "Deposit records"}[claim.atom.event], identifier)
+        elif item.character == "Reported account" or claim.atom.event == "purchase":
             child("Case background", identifier)
         review(identifier, item.professional)
     for item in value.findings:
-        for link in item.supports + item.conflicts:
+        for link in item.supports + item.conflicts + item.qualifying:
             if link.claim_id not in claims:
                 continue
-            relation = ("conflicts with" if link in item.conflicts else "partially supports" if
+            relation = ("contradicts" if link in item.conflicts else "qualifies" if link in item.qualifying else "partially supports" if
                         item.status == "partially_supported" else "supports")
             relate("claim:" + link.claim_id, "claim:" + item.claim.id, relation, item.explanation, link.sources)
     for issue in value.issues:
@@ -130,8 +144,10 @@ def build(value, files, saved=()):
             review(identifier, item.professional)
     for file in files:
         identifier = "document:" + file.id
-        if identifier in network:
-            child("Referenced documents", identifier)
+        node(identifier, "document", file.name, file.summary, href="documents?document=" + file.id)
+        document = network.nodes[identifier]["item"]
+        document.href = "documents?document=" + file.id
+        child("Referenced documents", identifier)
     for finding in saved:
         result = finding.result
         references = [Source(id=item["id"], kind="document" if item.get("document_id") else "legal",

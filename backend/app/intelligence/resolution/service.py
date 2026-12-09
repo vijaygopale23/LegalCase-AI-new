@@ -134,7 +134,7 @@ def plan_for(db, case, settings, retrieval, *, files=None, investigation=None) -
     matter, maharashtra, inputs = case_inputs(db, case, settings, today, files=files, investigation=investigation)
     legal = legal_material(retrieval, matter.kind, maharashtra)
     saved = db.get(ResolutionPreference, case.id)
-    preference = Preference(remedy=saved.remedy, amount=saved.amount, justification=saved.justification,
+    preference = Preference(remedy=saved.remedy, alternatives=saved.alternatives, amount=saved.amount, justification=saved.justification,
                             outcome=saved.outcome, outcome_note=saved.outcome_note, archived=case.status == CaseStatus.CLOSED
                             ) if saved else Preference(archived=case.status == CaseStatus.CLOSED)
     progress = {item.step_key: (item.status, item.remedy) for item in db.scalars(select(ResolutionProgress)

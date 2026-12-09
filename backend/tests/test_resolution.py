@@ -44,6 +44,21 @@ def laptop_case(client, note=""):
     return path
 
 
+def test_alternative_remedies_validate_and_persist_independently(client):
+    citizen(client)
+    path = prepare(client, LAPTOP, location="Pune")
+    for alternatives in (["refund", "refund"], ["replacement"], ["deposit_return"]):
+        result = client.put(path + "/resolution/remedy", json={"remedy": "replacement", "alternatives": alternatives})
+        assert result.status_code == 422
+    saved = update(client, path, "remedy", {"remedy": "replacement", "alternatives": ["refund", "repair"]})
+    assert saved["preference"]["alternatives"] == ["refund", "repair"]
+    assert saved["preference"]["amount"] == ""
+    assert view(client, path)["preference"] == saved["preference"]
+    updated = update(client, path, "remedy", {"remedy": "refund", "amount": "65000", "justification": "Purchase invoice"})
+    assert updated["preference"]["alternatives"] == ["repair"]
+    assert updated["preference"]["amount"] == "65000"
+
+
 def test_laptop_progress_preference_evidence_and_actual_outcome(settings):
     with TestClient(create_app(settings), headers=HEADER) as client:
         path = laptop_case(client)

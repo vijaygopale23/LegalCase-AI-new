@@ -24,6 +24,17 @@ class SharedDocuments(Input):
     document_ids: list[UUID] = Field(max_length=100)
 
 
+class PermissionsUpdate(Input):
+    summary: bool
+    description: bool
+    interview: bool
+    evidence_analysis: bool
+    timeline: bool
+    resolution: bool
+    messages: bool
+    evidence_requests: bool
+
+
 class ObservationInput(TextInput):
     correction: bool = False
 
@@ -39,7 +50,7 @@ def active_scope(db, case_id, invitation_id, user):
         raise HTTPException(404, "Active collaboration not found.")
     invitation = db.get(Invitation, grant.invitation_id)
     scope = db.get(InvitationScope, grant.invitation_id)
-    if not scope or not invitation or invitation.status != "accepted":
+    if not scope or not invitation or invitation.status != "accepted" or (user.id != case.owner_id and invitation.invitee_email != user.email):
         raise HTTPException(404, "Active collaboration not found.")
     return case, grant, scope
 
@@ -105,18 +116,42 @@ def manage_documents(case_id: UUID, invitation_id: UUID, payload: SharedDocument
     return {"document_ids": sorted(selected)}
 
 
+@router.put("/cases/{case_id}/sharing/{invitation_id}/permissions")
+def change_permissions(case_id: UUID, invitation_id: UUID, payload: PermissionsUpdate, user: CaseUser, db: Database):
+    require_citizen(user)
+    begin_write(db)
+    case, grant, scope = active_scope(db, case_id, invitation_id, user)
+    if not scope.selection.get("scoped_output"):
+        raise HTTPException(409, "Use a new scoped invitation to change legacy permissions.")
+    changes = payload.model_dump()
+    previous = scope.selection
+    scope.selection = previous | changes
+    if any(previous.get(key) and not value for key, value in changes.items()):
+        scope.selection = scope.selection | {"narrowing_version": previous.get("narrowing_version", 0) + 1}
+    db.execute(delete(WorkbenchCache).where(WorkbenchCache.case_id == case.id, WorkbenchCache.reader_id == grant.advocate_id))
+    audit(db, user.id, "invitation.permissions_changed", "invitation", grant.invitation_id)
+    db.commit()
+    return changes
+
+
 @router.put("/cases/{case_id}/threads/{invitation_id}/read")
-def mark_read(case_id: UUID, invitation_id: UUID, user: CaseUser, db: Database):
+def mark_read(case_id: UUID, invitation_id: UUID, user: CaseUser, db: Database, through: UUID | None = None):
     begin_write(db)
     _, grant, _ = thread_for(db, case_id, invitation_id, user, "messages")
     key = (grant.invitation_id, user.id)
+    timestamp = utc_now()
+    if through:
+        message = db.scalar(select(Message).join(MessageThread).where(Message.id == str(through), MessageThread.invitation_id == key[0]))
+        if not message:
+            raise HTTPException(404, "Message not found.")
+        timestamp = message.created_at
     marker = db.get(ThreadRead, key)
     if marker is None:
-        db.add(ThreadRead(invitation_id=key[0], user_id=key[1], read_at=utc_now()))
-    else:
-        marker.read_at = utc_now()
+        db.add(ThreadRead(invitation_id=key[0], user_id=key[1], read_at=timestamp))
+    elif marker.read_at < timestamp:
+        marker.read_at = timestamp
     db.commit()
-    return {"unread": 0}
+    return {"unread": unread_messages(db, key[0], user.id)}
 
 
 def observation_view(db, item):

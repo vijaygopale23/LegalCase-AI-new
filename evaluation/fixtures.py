@@ -41,6 +41,14 @@ A technical examination of the laptop was performed on 4 November 2026.
 The reported charging malfunction was attributed to a faulty charging controller.
 No internal or external physical damage was detected within the stated inspection scope.
 These findings are limited to the examination performed."""),
+    "Warranty Terms.txt": ("other", "Manufacturer warranty terms", """Manufacturer warranty terms (fictional)
+Product: Northstar N14 Pro laptop
+Serial number: NS-FICTIONAL-N14-26
+The warranty lasts 12 months from the date shown on the purchase invoice.
+The limited warranty covers faults in materials or manufacture.
+The warranty excludes faults caused by accidental physical damage.
+The provider shall repair a covered fault after inspecting the device.
+Replacement may be offered if the covered defect cannot reasonably be repaired."""),
     "Rental Agreement.txt": ("agreement", "Rental Agreement", """Pune rental agreement
 Landlord: Fictional Owner
 Tenant: Fictional Occupant

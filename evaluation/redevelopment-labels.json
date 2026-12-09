@@ -1,0 +1,19 @@
+{
+  "numeric_facts": [
+    {"text": "Paid ₹1,84,900 for the refrigerator. It came with an 18-month warranty.", "amounts": ["INR 184900.00"]},
+    {"text": "Monthly rent is INR 18,200 and security deposit is ₹55,000.", "amounts": ["INR 18200.00", "INR 55000.00"]},
+    {"text": "Laptop model Z22, visited twice, answer within 15 days.", "amounts": []},
+    {"text": "The claimant requests one lakh ten thousand rupees in compensation.", "amounts": ["INR 110000.00"]},
+    {"text": "Consideration paid was Rs. 2.75 lakh. The request asks for INR 9,500 in incidental expenses.", "amounts": ["INR 275000.00", "INR 9500.00"]},
+    {"text": "Parts warranty: 24 months. Receipt identifier: 2024/123.", "amounts": []},
+    {"text": "USD 790 for the hardware and ₹45,000 in requested compensation.", "amounts": ["USD 790.00", "INR 45000.00"]},
+    {"text": "Rent: eight thousand rupees; deposit: twenty-five thousand rupees.", "amounts": ["INR 8000.00", "INR 25000.00"]}
+  ],
+  "intent": [
+    {"text": "Which commission has jurisdiction, and what limitation applies to filing?", "expected": ["forum", "time", "filing"]},
+    {"text": "Can I request a refund and how do I prove the inspection was inadequate?", "expected": ["proof", "remedy"]},
+    {"text": "Compare the two recorded dates for key return.", "expected": ["agreement", "compare"]},
+    {"text": "Draft a legal notice about the disputed deduction.", "expected": ["agreement", "draft"]},
+    {"text": "How do I file and what documents should I take to the commission?", "expected": ["filing"]}
+  ]
+}

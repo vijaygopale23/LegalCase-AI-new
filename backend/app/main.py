@@ -7,7 +7,7 @@ from starlette.concurrency import run_in_threadpool
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from .api import account_settings, admin, advocate_research, advocate_studio, auth, cases, citizen_documents, connections, documents, drafts, intelligence, investigation, legal_aid, preparation, professional, research, resolution, sharing, workbench
+from .api import account_settings, admin, advocate_research, advocate_studio, auth, cases, citizen_documents, connections, conversations, discovery, documents, drafts, evidence_checklists, intelligence, investigation, legal_aid, preparation, professional, research, resolution, sharing, workbench
 from .config import Settings, load_settings
 from .db import make_engine
 from .documents.storage import drain_deletions
@@ -81,6 +81,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     for router in (auth.router, cases.router, admin.router, documents.router, intelligence.router, preparation.router, investigation.router, resolution.router,
                    sharing.router, workbench.router, research.router, drafts.router, citizen_documents.router, legal_aid.router,
-                   connections.router, professional.router, advocate_research.router, advocate_studio.router, account_settings.router):
+                   connections.router, conversations.router, evidence_checklists.router, professional.router, advocate_research.router, advocate_studio.router, account_settings.router, discovery.router):
         app.include_router(router, prefix="/api")
     return app

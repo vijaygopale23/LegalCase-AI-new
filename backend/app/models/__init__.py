@@ -18,6 +18,7 @@ from .professional import (ProfessionalDraftBasis, ProfessionalIntake, Professio
                            ProfessionalReading, ProfessionalReview, ProfessionalSnapshot)
 from .advocate_studio import ResearchConversation, ResearchTurn, SavedResearch, StudioDraft
 from .connections import ConnectionRequest, MessageAttachment, ProfessionalObservation, ThreadRead
+from .discovery import DiscoveryFixtureAccount, ProfessionalProfile
 
 from .intelligence import (
     AssistantTurn, CaseIntelligence, DocumentExtraction, DocumentPassage, EvidenceReview, FileDeletion,
@@ -37,4 +38,5 @@ __all__ = [
     "AidConversation", "AidExchange",
     "ProfessionalIntake", "ProfessionalReading", "ProfessionalReview", "ProfessionalSnapshot",
     "ConnectionRequest", "MessageAttachment", "ProfessionalObservation", "ThreadRead",
+    "DiscoveryFixtureAccount", "ProfessionalProfile",
 ]

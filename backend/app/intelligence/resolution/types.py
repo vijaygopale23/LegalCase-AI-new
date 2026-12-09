@@ -110,6 +110,7 @@ class Step(BaseModel):
 
 class Preference(BaseModel):
     remedy: str = ""
+    alternatives: list[str] = Field(default_factory=list)
     amount: str = ""
     justification: str = ""
     outcome: Outcome = "unresolved"

@@ -11,18 +11,19 @@ export function AdminVerification() {
   const results = useResource(api.advocates)
   const audit = useResource(work.audit)
   const action = useAction()
-  const [review, setReview] = useState<{ item: AdvocateReview; accept: boolean }>()
+  const [review, setReview] = useState<{ item: AdvocateReview; decision: 'approve' | 'reject' | 'corrections_requested' | 'suspended' }>()
   const [reason, setReason] = useState('')
 
   function finish() {
     if (!review) return
     const choice = review
     void action.run(async () => {
-      const updated = choice.accept ? await api.verifyAdvocate(choice.item.id) : await api.rejectAdvocate(choice.item.id, reason)
+      const updated = choice.decision === 'approve' ? await api.verifyAdvocate(choice.item.id) : choice.decision === 'reject' ?
+        await api.rejectAdvocate(choice.item.id, reason) : await api.reviewAdvocate(choice.item.id, choice.decision, reason)
       results.setData((rows) => rows?.map((item) => item.id === updated.id ? updated : item))
       setReview(undefined)
       audit.retry()
-    }, choice.accept ? 'Advocate approved.' : 'Verification rejected.')
+    }, 'Verification decision recorded.')
   }
 
   const labels: Record<string, string> = { 'advocate.verified': 'Advocate approved', 'advocate.rejected': 'Verification rejected',
@@ -34,15 +35,19 @@ export function AdminVerification() {
       <div className="list-heading"><h2>Advocate profiles</h2></div>
       {!results.data ? <ResourceState error={results.error} retry={results.retry} label="advocate profiles" /> : results.data.length ?
         <ul className="verification-list">{results.data.map((item) => <li key={item.id}>
-          <div className="verification-person"><strong>{item.name}</strong><span>{item.email}</span>
+          <div className="verification-person"><strong>{item.name}</strong><span>{item.email}</span>{item.academic_fixture && <span>Fictional academic account</span>}
             {item.verification_reason && <span>{item.verification_reason}</span>}</div>
-          <div className="verification-council"><strong>{item.enrolment_number}</strong><span>{item.bar_council}</span></div>
+          <div className="verification-council"><strong>{item.enrolment_number}</strong><span>{item.bar_council}</span>{item.professional_review && <span>{item.professional_review.replaceAll('_', ' ')}</span>}
+            {item.has_verification_material && <a className="text-link" href={'/api/admin/advocates/' + item.id + '/verification-material'} download>Inspect submitted record</a>}
+            {!!Object.keys(item.practice_details).length && <details><summary>Declared practice details</summary><p>{item.practice_details.jurisdiction}</p><p>{item.practice_details.qualifications?.join(', ')}</p></details>}</div>
           <Badge status={item.verification_status} />
           <div className="phase-actions">{item.verification_status !== 'verified' &&
-            <button type="button" className="button button-outline button-small" onClick={() => { setReason(''); setReview({ item, accept: true }) }}>
+            <button type="button" className="button button-outline button-small" onClick={() => { setReason(''); setReview({ item, decision: 'approve' }) }}>
               {item.verification_status === 'rejected' ? 'Approve on review' : 'Verify advocate'}</button>}
             {item.verification_status === 'pending' &&
-              <button type="button" className="button button-outline button-small button-danger-text" onClick={() => { setReason(''); setReview({ item, accept: false }) }}>Reject</button>}
+              <button type="button" className="button button-outline button-small button-danger-text" onClick={() => { setReason(''); setReview({ item, decision: 'reject' }) }}>Reject</button>}
+            <button type="button" className="button button-outline button-small" onClick={() => { setReason(''); setReview({ item, decision: 'corrections_requested' }) }}>Request corrections</button>
+            {item.verification_status === 'verified' && <button type="button" className="button button-outline button-small" onClick={() => { setReason(''); setReview({ item, decision: 'suspended' }) }}>Suspend</button>}
             {item.verified_at && <span className="muted">{formatDate(item.verified_at)}</span>}</div>
         </li>)}</ul> : <EmptyState icon={ClipboardCheck} title="No advocate profiles" description="Profiles appear here after advocate registration." />}
     </section>
@@ -54,12 +59,12 @@ export function AdminVerification() {
           {item.actor_id && <p className="muted">{item.action === 'advocate.reverification_requested' ? 'Advocate' : 'Administrator'} {item.actor_id}</p>}
         </li>)}</ul> : <p className="muted workspace-empty">Verification decisions will appear here.</p>}
     </section>
-    <ActionDialog open={Boolean(review)} title={review?.accept ? 'Verify advocate?' : 'Reject verification?'}
-      confirmLabel={review?.accept ? 'Confirm verification' : 'Confirm rejection'} danger={review?.accept === false}
+    <ActionDialog open={Boolean(review)} title={review?.decision === 'approve' ? 'Verify advocate?' : 'Record verification decision?'}
+      confirmLabel={review?.decision === 'approve' ? 'Confirm verification' : 'Record decision'} danger={review?.decision === 'suspended'}
       busy={action.busy} error={action.error} onConfirm={finish} onClose={() => setReview(undefined)}>
-      {review?.accept ? <>Confirm that you have checked the details for {review.item.name}.</> : <>
+      {review?.decision === 'approve' ? <>Confirm that you have checked the details for {review.item.name}.</> : <>
         Record the reason for this decision.
-        <span className="form-stack"><label>Rejection reason<textarea rows={3} value={reason} maxLength={1000} onChange={(event) => setReason(event.target.value)} /></label></span>
+        <span className="form-stack"><label>Reason<textarea rows={3} value={reason} maxLength={1000} onChange={(event) => setReason(event.target.value)} /></label></span>
       </>}
     </ActionDialog>
   </>

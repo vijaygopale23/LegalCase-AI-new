@@ -1,9 +1,9 @@
 import re
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
 
 from ..documents.decoder import AMOUNT, DATE
 from ..intelligence.provider import fingerprint
+from ..intelligence.numbers import normalize_money, OTHER_CURRENCY
 from .types import Source, Statement
 
 NAMED_ROLE = re.compile(r"\b(tenant|landlord|licensee)\s*(?:is\s+|:\s*)([^.;:\n]{2,70})", re.I)
@@ -26,7 +26,6 @@ TIMELINE_DATE = re.compile(
     r"(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|week|month|year))\b",
     re.I,
 )
-OTHER_CURRENCY = re.compile(r"(?:USD|EUR|GBP|\$|€|£)\s*\d[\d,.]*", re.I)
 MULTIPLE = re.compile(r"\b(?:second|another|separate|additional|top.up|installment|instalment|partial|first instalment)\b", re.I)
 APPROXIMATE = re.compile(r"\b(?:around|about|roughly|approximately|sometime|between|early|late)\b", re.I)
 CONDITIONAL = re.compile(r"\b(?:if|will|would|should|may|due|scheduled|expected|by|before|until)\b", re.I)
@@ -61,16 +60,7 @@ def normalize_date(value: str) -> tuple[str | None, str]:
 
 
 def normalize_amount(value: str) -> str | None:
-    compact = value.strip().upper()
-    match = re.fullmatch(r"(₹|RS\.?|INR|USD|EUR|GBP|\$|€|£)\s*(\d[\d,]*(?:\.\d{1,2})?)", compact)
-    if not match:
-        return None
-    marker, amount = match.groups()
-    currency = {"₹": "INR", "RS": "INR", "RS.": "INR", "$": "USD", "€": "EUR", "£": "GBP"}.get(marker, marker)
-    try:
-        return f"{currency} {Decimal(amount.replace(',', '')):.2f}"
-    except InvalidOperation:
-        return None
+    return normalize_money(value)
 
 
 def party_names(text: str) -> dict[str, str]:

@@ -1,22 +1,28 @@
 import { ArrowLeft, ArrowRight, ChevronRight, FileText, FolderOpen, MoreHorizontal, Pencil, Plus } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, NavLink, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, readableError } from './api'
 import type { CaseFields, CaseRecord, CaseStatus, PortalRole } from './api'
-import { CitizenOverview } from './citizen'
-import { CitizenResolution } from './resolution/citizen'
-import { CitizenDrafts } from './citizen-drafts/workspace'
-import { CitizenUpdates } from './citizen-drafts/updates'
-import { ProfessionalChanges, ProfessionalDocuments, ProfessionalOverview } from './professional/workspace'
-import { CitizenDocuments } from './preparation/documents'
-import { CitizenPreparation } from './preparation/interview'
-import { CitizenEvidence } from './evidence/citizen'
+import { CitizenCaseHeader, CitizenCaseMenu, CitizenOverview, useOverview } from './citizen'
+import { CitizenStatus } from './citizen-ui'
 import { useResource } from './resources'
-import { AdvocateInquiry, InquiryChanges } from './professional/inquiry-workspace'
-import { AdvocateStudio, StudioChanges } from './professional/advocate-studio'
-import { CollaborationPanel, InvitationInbox, PrivateNotes, SharePanel } from './workbench/sharing'
+import { InvitationInbox, PrivateNotes, SharePanel } from './workbench/sharing'
 import { ActionDialog, Breadcrumb, CaseStatusBadge, EmptyState, Feedback, PageHeading, ResourceState, formatDate, statusLabels } from './ui'
+
+const CitizenResolution = lazy(() => import('./resolution/citizen').then(module => ({ default: module.CitizenResolution })))
+const CitizenDrafts = lazy(() => import('./citizen-drafts/workspace').then(module => ({ default: module.CitizenDrafts })))
+const CitizenUpdates = lazy(() => import('./citizen-drafts/updates').then(module => ({ default: module.CitizenUpdates })))
+const CitizenDocuments = lazy(() => import('./preparation/documents').then(module => ({ default: module.CitizenDocuments })))
+const CitizenPreparation = lazy(() => import('./preparation/interview').then(module => ({ default: module.CitizenPreparation })))
+const CitizenEvidence = lazy(() => import('./evidence/citizen').then(module => ({ default: module.CitizenEvidence })))
+const ProfessionalChanges = lazy(() => import('./professional/workspace').then(module => ({ default: module.ProfessionalChanges })))
+const ProfessionalDocuments = lazy(() => import('./professional/workspace').then(module => ({ default: module.ProfessionalDocuments })))
+const ProfessionalOverview = lazy(() => import('./professional/workspace').then(module => ({ default: module.ProfessionalOverview })))
+const AdvocateInquiry = lazy(() => import('./professional/inquiry-workspace').then(module => ({ default: module.AdvocateInquiry })))
+const InquiryChanges = lazy(() => import('./professional/inquiry-workspace').then(module => ({ default: module.InquiryChanges })))
+const AdvocateStudio = lazy(() => import('./professional/advocate-studio').then(module => ({ default: module.AdvocateStudio })))
+const StudioChanges = lazy(() => import('./professional/advocate-studio').then(module => ({ default: module.StudioChanges })))
 
 const categories = ['Consumer', 'Housing & property', 'Employment', 'Family', 'Civil', 'Criminal', 'Other']
 
@@ -44,12 +50,12 @@ const citizenViews: Record<string, [string, string][]> = {
   preparation: [['interview', 'Legal interview']],
   resolution: [['roadmap', 'Action roadmap']],
   'drafts-report': [['complaints', 'Complaint generator']],
-  'case-updates': [['updates', 'Case changes'], ['messages', 'Conversation'], ['share', 'Connect with Advocate']],
+  'case-updates': [['updates', 'Activity'], ['messages', 'Conversation'], ['share', 'Sharing']],
 }
 const advocateViews: Record<string, [string, string][]> = {
   investigation: [['research', 'Case investigation'], ['notes', 'Private notes']],
   'reports-drafts': [['draft', 'Draft a document']],
-  'case-updates': [['messages', 'Conversation']],
+  'case-updates': [['updates', 'Intelligence activity'], ['messages', 'Conversation']],
 }
 
 export function CaseRows({ items, base, manage }: { items: CaseRecord[]; base: string; manage?: (item: CaseRecord) => void }) {
@@ -169,6 +175,7 @@ function CaseWorkspace({ role, id, edit }: { role: PortalRole; id: string; edit:
   const load = useCallback((signal: AbortSignal) => api.case(id, signal), [id])
   const { data, error, retry } = useResource(load)
   const citizen = role === 'citizen'
+  const preparation = useOverview(citizen && !edit ? id : '')
   const base = '/' + role
   const list = base + (data && !data.can_edit ? '/client-requests' : '/cases')
   const casePath = base + '/cases/' + id
@@ -208,23 +215,30 @@ function CaseWorkspace({ role, id, edit }: { role: PortalRole; id: string; edit:
     return <Navigate to={casePath + '/' + section + '?' + query.toString() + location.hash} state={location.state} replace />
   }
   if (!sections.some(([name]) => name === section)) return <Navigate to={casePath} replace />
+  const messagesPath = '/' + role + '/messages?' + new URLSearchParams({ case: id, ...(query.get('thread') ? { thread: query.get('thread')! } : {}) })
+  if (view === 'messages') return <Navigate to={messagesPath} replace />
 
   const tabs = <nav ref={tabBar} className="case-tabs" aria-label="Case workspace">
     {sections.map(([name, label]) => <NavLink key={name} end to={name === 'overview' ? casePath : casePath + '/' + name}>{label}</NavLink>)}
   </nav>
-  if (citizen && section === 'overview') return <CitizenOverview caseId={id}>{saved && <Feedback>{saved}</Feedback>}{tabs}</CitizenOverview>
   return <>
-    <Breadcrumb to={list} label={listLabel} current={data.title} />
-    <PageHeading title={data.title} description={data.category}>
-      {citizen && <Link className="button button-outline button-small" to={casePath + '/case-updates?view=share'}>Connect with Advocate</Link>}
-      {!citizen && <div className="heading-actions"><CaseStatusBadge status={data.status} />{data.can_edit && <Link className="button button-outline" to={casePath + '/edit'}><Pencil size={16} aria-hidden="true" /> Edit case</Link>}</div>}
-    </PageHeading>
+    {citizen ? <CitizenCaseHeader caseId={id} title={preparation.data?.title || data.title} category={preparation.data?.category || data.category}
+      closed={data.status === 'closed'} prepared={preparation.data ?? undefined} /> :
+      <><Breadcrumb to={list} label={listLabel} current="Case workspace" />
+        <header className="pro-case-header"><div><span>{data.category}</span><div className="phase-actions">
+          <CitizenStatus tone={data.can_edit ? 'good' : 'info'}>{data.can_edit ? 'Independent' : 'Citizen-shared'}</CitizenStatus>
+          <CaseStatusBadge status={data.status} /></div></div>
+          <h1>{data.title}</h1>
+          {data.can_edit && <div><Link className="button button-outline button-small" to={casePath + '/edit'}><Pencil size={16} aria-hidden="true" /> Edit case</Link>
+            <CitizenCaseMenu id={id} title={data.title} closed={data.status === 'closed'} caseBase="/advocate/cases" onChanged={retry} /></div>}
+        </header></>}
     {saved && <Feedback>{saved}</Feedback>}
     {tabs}
     {views && views.length > 1 && <nav className="case-subnav" aria-label="Section tools">{views.map(([name, label]) =>
       <Link key={name} className="button button-outline button-small" aria-current={name === view ? 'page' : undefined}
-        to={casePath + '/' + section + '?view=' + name}>{label}</Link>)}</nav>}
-    {!citizen && section === 'overview' && <ProfessionalOverview caseId={id} />}
+        to={name === 'messages' ? messagesPath : casePath + '/' + section + '?view=' + name}>{label}</Link>)}</nav>}
+    <Suspense fallback={<p role="status" className="loading-state">Loading case section…</p>}>
+    {section === 'overview' && (citizen ? <CitizenOverview caseId={id} result={preparation} /> : <ProfessionalOverview caseId={id} />)}
     {view === 'documents' && (citizen ? <CitizenDocuments caseId={id} /> : <ProfessionalDocuments caseId={id} canEdit={data.can_edit} />)}
     {citizen && view === 'interview' && <CitizenPreparation caseId={id} />}
     {citizen && view === 'evidence' && <CitizenEvidence caseId={id} />}
@@ -236,12 +250,13 @@ function CaseWorkspace({ role, id, edit }: { role: PortalRole; id: string; edit:
     {citizen && view === 'complaints' && <CitizenDrafts caseId={id} />}
     {citizen && view === 'updates' && <CitizenUpdates caseId={id} />}
     {!citizen && view === 'draft' && <AdvocateStudio caseId={id} />}
-    {view === 'messages' && <CollaborationPanel caseId={id} role={role} />}
-    {!citizen && section === 'case-updates' && <><InquiryChanges caseId={id} /><StudioChanges caseId={id} /><ProfessionalChanges caseId={id} /></>}
+    {!citizen && section === 'case-updates' && view === 'updates' && <><InquiryChanges caseId={id} /><StudioChanges caseId={id} />
+      <details className="panel detail-panel"><summary>Document and case detail history</summary><ProfessionalChanges caseId={id} /></details></>}
     {!citizen && view === 'overview' && <div className="context-actions" aria-label="Case actions">
       <Link to={casePath + '/reports-drafts'} className="button button-outline button-small">Draft a document</Link>
-      <Link to={casePath + '/case-updates?view=messages'} className="button button-outline button-small">Open case conversation</Link>
+      <Link to={messagesPath} className="button button-outline button-small">Open case conversation</Link>
     </div>}
+    </Suspense>
   </>
 }
 

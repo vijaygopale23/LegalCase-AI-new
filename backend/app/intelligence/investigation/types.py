@@ -55,6 +55,7 @@ class Discrepancy(BaseModel):
     id: str
     title: str
     kind: Literal["direct_conflict", "unresolved_discrepancy"]
+    comparison_type: Literal["numeric", "date", "direct", "scope", "ambiguity"] = "ambiguity"
     first: EvidenceLink
     second: EvidenceLink
     reason: str

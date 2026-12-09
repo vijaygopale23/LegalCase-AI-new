@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 
 @dataclass(frozen=True)
@@ -28,6 +28,8 @@ REGISTRY = {
                           "When diagnostic evidence is outstanding.", LETTER, CONSUMER, "Warranty provider or service centre", REQUEST),
     "technical_follow_up": Template("Follow-up on technical diagnostic findings", "Follow up on a diagnostic request already made.",
                                     "When an earlier request remains unanswered.", LETTER, CONSUMER, "Warranty provider or service centre", REQUEST),
+    "complaint_email": Template("Complaint email", "Prepare a concise email asking the business to address the warranty problem.",
+                               "When you need a written response from the business.", LETTER + ("language",), CONSUMER, "Seller or warranty provider", ("Email", "Supporting records")),
     "reconsideration": Template("Request for warranty reconsideration", "Ask the provider to consider the new technical evidence.",
                                 "After receiving an inspection report while the dispute remains open.", LETTER, CONSUMER, "Warranty provider", REQUEST),
     "complaint": Template("Formal warranty complaint or demand", "State the complaint and selected remedy in writing.",
@@ -81,6 +83,7 @@ FIELDS = {
     "complainant_address": "Complainant’s full postal address and PIN code", "opposite_parties": "Confirmed opposite parties, roles and full addresses",
     "forum": "Confirmed Commission and location", "cause_date": "Cause-of-action date and basis for review",
     "relief": "Requested outcome", "terms": "Proposed terms, timing and conditions",
+    "language": "Email language",
 }
 GENERAL = "General professional template"
 GROUNDED = "Procedurally grounded template"
@@ -145,4 +148,74 @@ ADVOCATE_FIELDS = FIELDS | {
     "reference": "Notice or proceeding reference", "jurisdiction": "Territorial and pecuniary basis", "limitation": "Limitation and any delay",
     "valuation": "Consideration, amount claimed and calculation", "verification": "Place, date and capacity for verification",
     "objective": "Instructions or research question",
+    "recipient_address": "Recipient’s postal address and PIN code", "sender_address": "Sender’s address for correspondence",
+    "location": "Transaction or property location", "filing_date": "Proposed filing date (YYYY-MM-DD)",
+    "basis_of_knowledge": "Paragraphs based on personal knowledge and on records", "payment_instructions": "Payment instructions, if authorized",
+    "response": "Admissions, denials and response to the original notice", "authority_details": "Recipient authority and office",
+}
+
+
+# Old saved revisions keep their original section identifiers and generation rules.
+LEGACY_ADVOCATE_REGISTRY = ADVOCATE_REGISTRY.copy()
+STRUCTURES = {
+    "notice": (("Notice particulars", "Material facts", "Chronology", "Obligation and alleged breach", "Formal demand", "Reservation and unsigned signature", "Supporting documents"),
+               ("recipient_address", "sender_address", "location")),
+    "demand_notice": (("Notice particulars", "Origin of obligation", "Payment and balance", "Demand and payment arrangements", "Reservation and unsigned signature", "Supporting documents"),
+                      ("recipient_address", "valuation", "payment_instructions", "location")),
+    "reply": (("Notice particulars", "Notice under reply", "Preliminary position", "Response to allegations", "Response to the demand", "Reservation and unsigned signature", "Supporting documents"),
+              ("recipient_address", "response")),
+    "settlement": (("Parties and proposal", "Background to settlement", "Proposed settlement terms", "Implementation and acceptance", "Supporting documents"), ("subject",)),
+    "representation": (("Notice particulars", "Grievance and relevant background", "Administrative action requested", "Contact and unsigned signature", "Supporting documents"), ("recipient_address", "authority_details")),
+    "document_request": (("Notice particulars", "Records requested and purpose", "Reply method and timing", "Supporting documents"), ("recipient_address", "contact")),
+    "consumer_complaint": (REGISTRY["commission"].sections, ("location", "filing_date")),
+    "grievance": (("Consumer and business", "Transaction and grievance", "Previous resolution efforts", "Outcome sought", "Supporting documents"), ("valuation",)),
+    "affidavit": (("Forum and reference", "Deponent", "Statements to verify", "Basis of knowledge", "Verification", "Unsigned attestation", "Supporting documents"), ("basis_of_knowledge",)),
+    "case_brief": (("Case identification and objective", "Executive assessment", "Material facts", "Chronology", "Legal issues and posture", "Investigation priorities", "Supporting documents"), ()),
+    "judgment_brief": (("Court and case identification", "Material background", "Procedural history and earlier awards", "Questions and party submissions", "Legislation and reasoning", "Final operative result", "Professional relevance", "Supporting documents"), ()),
+    "legal_opinion": (("Instructions and questions", "Material facts and assumptions", "Applicable law and research", "Analysis and alternatives", "Conditional conclusions", "Assumptions and reservations", "Supporting documents"), ()),
+    "research_memo": (("Research objective", "Short answer", "Material facts and assumptions", "Applicable law and research", "Analysis and alternatives", "Conditional conclusions", "Supporting documents"), ()),
+    "argument_summary": (("Issue and proposed position", "Supporting propositions", "Applicable law and research", "Potential opposing arguments", "Remaining weaknesses"), ()),
+    "client_report": (("Consultation scope", "Client's reported concern", "Documents reviewed", "Preliminary legal information", "Options and action plan"), ()),
+    "chronology": (("Chronology", "Supporting documents"), ()),
+    "document_list": (("Document inventory",), ()),
+    "annexure_index": (("Annexure index", "Final packet pagination"), ()),
+    "fact_statement": (("Material statements by source", "Supporting documents"), ()),
+    "financial_statement": (("Transaction and basis of claim", "Financial calculation", "Amounts requested", "Supporting documents"), ()),
+}
+for _key, (_sections, _fields) in STRUCTURES.items():
+    _old = ADVOCATE_REGISTRY[_key]
+    ADVOCATE_REGISTRY[_key] = replace(_old, sections=_sections, fields=_old.fields + _fields, version=2)
+
+TEMPLATE_GROUPS = {
+    "Notices and correspondence": ("notice", "demand_notice", "reply", "settlement", "representation", "document_request"),
+    "Complaints and grievance submissions": ("consumer_complaint", "grievance"),
+    "Affidavits and factual statements": ("affidavit", "fact_statement"),
+    "Legal research and opinions": ("judgment_brief", "legal_opinion", "research_memo", "argument_summary"),
+    "Case and evidence reports": ("case_brief", "analysis_report", "client_report"),
+    "Chronology and schedules": ("chronology", "document_list", "annexure_index", "financial_statement"),
+}
+TEMPLATE_CATEGORY = {key: group for group, members in TEMPLATE_GROUPS.items() for key in members}
+
+CONSUMER_FORMAT_REVIEW = (
+    "The National Commission proforma concerns original National Commission complaints. Confirm the selected Commission and filing method before using a proforma. "
+    "The online workflow lists a notarized affidavit. Maharashtra publishes separate preparation guidance and a historical section 12 specimen. "
+    "Confirm local verification, attestation, page formatting, annexure order and whether counsel documents apply."
+)
+TEMPLATE_RESEARCH = {
+    "consumer_complaint": {"basis": "Consumer Protection Act, 2019, sections 34, 35, 39 and 69 and the 2021 jurisdiction rules",
+        "verified_on": "2026-12-08", "signature": "Confirm the appropriate signatories, verification and any sworn affidavit with the registry.",
+        "conditional": ["Counsel authorization where represented", "Application for condonation if applicable", "Attestation and filing fee for the selected forum"],
+        "accompanying": ["Index", "Applicable proforma", "Synopsis and dates", "Memo of parties", "Supporting affidavit", "Selected annexures"],
+        "format_review": CONSUMER_FORMAT_REVIEW,
+        "format_sources": [{"title": "Official e-Jagriti upload guide", "url": "https://e-jagriti.gov.in/static/media/CC_Filing.34e0fc5dd03b1d864cab.pdf#page=10", "version": "March 2025 guide, document upload stage"},
+            {"title": "Maharashtra State Commission paper guidance", "url": "https://grahak.maharashtra.gov.in/en/grievance-redressal-2/", "version": "State preparation guidance"}]},
+    "affidavit": {"basis": "Factual affidavit specimen. Follow current forum and filing-method requirements.", "verified_on": "2026-12-08",
+        "signature": "Deponent and attesting officer must complete applicable formalities independently.",
+        "conditional": ["Proceeding identification", "Basis of knowledge for each paragraph", "Local attestation requirement"],
+        "accompanying": [], "format_review": "Unsigned specimen. Confirm the applicable form, oath and attestation.",
+        "format_sources": [{"title": "Official online filing guide", "url": "https://e-jagriti.gov.in/static/media/CC_Filing.34e0fc5dd03b1d864cab.pdf#page=10", "version": "March 2025 guide, document upload stage"}]},
+    "grievance": {"basis": "National Consumer Helpline pre-litigation guidance", "verified_on": "2026-12-08",
+        "signature": "Enter the contact details requested by the selected grievance service.", "conditional": ["Business contact information"],
+        "accompanying": ["Selected invoice and written exchanges where available"], "format_review": "Informal grievance specimen.",
+        "format_sources": [{"title": "National Consumer Helpline", "url": "https://www.consumerhelpline.gov.in/public/about", "version": "Current portal guidance"}]},
 }

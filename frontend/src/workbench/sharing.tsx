@@ -1,16 +1,14 @@
-import { Copy, FileText, RotateCcw } from 'lucide-react'
-import { useCallback, useState } from 'react'
+import { Copy } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../api'
-import type { PortalRole } from '../api'
-import { phase2, evidenceKinds } from '../phase2/api'
-import type { EvidenceKind } from '../phase2/api'
+import { phase2 } from '../phase2/api'
 import { useResource } from '../resources'
 import { useSession } from '../session'
 import { ActionDialog, ResourceState, formatDate } from '../ui'
 import { work } from './api'
-import type { EvidenceRequest, Invitation, Thread } from './api'
+import type { Invitation } from './api'
 import { ActionFeedback, Badge, useAction } from './common'
 
 const permissions = {
@@ -108,11 +106,23 @@ export function SharePanel({ caseId, onChanged }: { caseId: string; onChanged?: 
       {!invitations.data ? <ResourceState error={invitations.error} retry={invitations.retry} label="invitations" /> :
         invitations.data.length ? <ul className="phase-findings">{invitations.data.map((item) => <li key={item.id}>
           <div className="workspace-title">
-          <div><strong>{item.email}</strong><p className="muted">Link expires {formatDate(item.expires_at)}</p></div>
+          <div><strong>{item.advocate_name || item.email}</strong><p className="muted">Link expires {formatDate(item.expires_at)}</p></div>
           <div className="phase-actions"><Badge status={item.status} />{['pending', 'accepted'].includes(item.status) &&
             <button className="button button-outline button-small" onClick={() => setRevoking(item)}>{item.status === 'pending' ? 'Cancel request' : 'Revoke'}</button>}</div></div>
           {item.status === 'accepted' && <><p>{selectedLabels(item).join(', ') || 'Case header only'}</p>
-            {item.selection.messages || item.selection.evidence_requests ? <Link className="text-link" to={'/citizen/cases/' + caseId + '/case-updates?view=messages&thread=' + item.id}>Open conversation</Link> : null}
+            {item.selection.messages || item.selection.evidence_requests ? <Link className="text-link" to={'/citizen/messages?' + new URLSearchParams({ case: caseId, thread: item.id })}>Open conversation</Link> : null}
+            {item.in_app && <details><summary>Manage shared information</summary><form className="form-stack" onSubmit={event => {
+              event.preventDefault()
+              const fields = new FormData(event.currentTarget)
+              void action.run(async () => {
+                const flags = await work.permissions(caseId, item.id, Object.fromEntries(Object.keys(permissions).map(key => [key, fields.has(key)])))
+                invitations.setData(rows => rows?.map(row => row.id === item.id ? { ...row, selection: { ...row.selection, ...flags } } : row))
+                onChanged?.()
+              }, 'Sharing permissions updated.')
+            }}><fieldset className="workspace-options"><legend>Information and actions</legend>{Object.entries(permissions).map(([key, name]) =>
+              <label key={key}><input type="checkbox" name={key} defaultChecked={item.selection[key as keyof typeof permissions]} />{name}</label>)}</fieldset>
+              <button type="submit" className="button button-outline button-small" disabled={action.busy}>Save permissions</button>
+            </form></details>}
             <details><summary>Manage shared documents</summary><form className="form-stack" onSubmit={event => {
               event.preventDefault()
               const ids = new FormData(event.currentTarget).getAll('shared').map(String)
@@ -141,6 +151,11 @@ export function InvitationInbox({ onChange }: { onChange: () => void }) {
   const [token, setToken] = useState(() => new URLSearchParams(location.hash.slice(1)).get('invite') ?? '')
   const action = useAction()
   const allowed = account?.verification_status === 'verified'
+  const refresh = result.retry
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') refresh() }, 8000)
+    return () => window.clearInterval(timer)
+  }, [refresh])
 
   function decide(decision: 'accept' | 'decline') {
     void action.run(async () => {
@@ -148,6 +163,7 @@ export function InvitationInbox({ onChange }: { onChange: () => void }) {
       result.setData((rows) => rows?.map((item) => item.id === value.id ? value : item) ?? [value])
       setToken('')
       onChange()
+      window.dispatchEvent(new Event('legalcase:connections-updated'))
       if (location.hash) navigate(location.pathname, { replace: true })
     }, decision === 'accept' ? 'Case access granted.' : 'Invitation declined.')
   }
@@ -157,6 +173,7 @@ export function InvitationInbox({ onChange }: { onChange: () => void }) {
       await work.inboxDecision(item.id, decision)
       result.retry()
       onChange()
+      window.dispatchEvent(new Event('legalcase:connections-updated'))
     }, decision === 'accept' ? 'Case accepted. Open it from My Cases or this page.' : 'Request declined.')
   }
 
@@ -172,6 +189,8 @@ export function InvitationInbox({ onChange }: { onChange: () => void }) {
           {item.created_at && <p className="muted">Requested {formatDate(item.created_at)}</p>}
           {item.status === 'pending' && <p className="muted">Request expires {formatDate(item.expires_at)}</p>}
           {item.in_app && <p>{selectedLabels(item).join(', ') || 'Case header only'}{item.document_count ? ' · ' + item.document_count + ' selected documents' : ''}</p>}
+          {item.status === 'accepted' && (item.selection.messages || item.selection.evidence_requests) &&
+            <Link className="text-link" to={'/advocate/messages?' + new URLSearchParams({ case: item.case_id, thread: item.id })}>Open conversation</Link>}
           {allowed && item.in_app && item.status === 'pending' && <div className="phase-actions">
             <button type="button" className="button button-primary button-small" disabled={action.busy} onClick={() => review(item, 'accept')}>Accept request</button>
             <button type="button" className="button button-outline button-small" disabled={action.busy} onClick={() => review(item, 'decline')}>Decline request</button>
@@ -191,167 +210,6 @@ export function InvitationInbox({ onChange }: { onChange: () => void }) {
   </section>
 }
 
-function Reply({ item, caseId, threadId, onReply }: {
-  item: EvidenceRequest; caseId: string; threadId: string; onReply: (result: EvidenceRequest) => void
-}) {
-  const docsLoader = useCallback((signal: AbortSignal) => phase2.documents(caseId, signal), [caseId])
-  const docs = useResource(docsLoader)
-  const action = useAction()
-  const [uploaded, setUploaded] = useState('')
-
-  function respond(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    void action.run(async () => {
-      const file = form.get('file')
-      let id = uploaded || String(form.get('document') ?? '')
-      if (!uploaded && file instanceof File && file.size > 0) {
-        const created = await phase2.upload(caseId, file, form.get('kind') as EvidenceKind)
-        id = created.id
-        setUploaded(id)
-      }
-      onReply(await work.respond(caseId, threadId, item.id, String(form.get('response')), id || null))
-    }, 'Response recorded.')
-  }
-
-  return <form className="form-stack workspace-editor" onSubmit={respond}>
-    <ActionFeedback action={action} />
-    <label>Response<textarea name="response" required maxLength={5000} rows={3} /></label>
-    <label>Attach an existing case document<select name="document" disabled={Boolean(uploaded)}><option value="">No existing attachment</option>
-      {docs.data?.map((document) => <option key={document.id} value={document.id}>{document.original_name}</option>)}</select></label>
-    <div className="form-columns"><label>Or upload requested evidence<input name="file" type="file" accept=".pdf,.docx,.txt,.jpg,.jpeg,.png" disabled={Boolean(uploaded)} /></label>
-      <label>Evidence type<select name="kind" defaultValue="other">{Object.entries(evidenceKinds).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}</select></label></div>
-    <p className="muted">Sending this response shares the chosen attachment with this advocate.</p>
-    <button className="button button-primary w-fit" disabled={action.busy} type="submit">Send evidence response</button>
-  </form>
-}
-
-function Conversation({ caseId, lane, role }: { caseId: string; lane: Thread; role: PortalRole }) {
-  const { account } = useSession()
-  const messages = useResource(useCallback((signal: AbortSignal) => lane.messages ? work.messages(caseId, lane.id, signal) : Promise.resolve([]), [caseId, lane]))
-  const requests = useResource(useCallback((signal: AbortSignal) => lane.evidence_requests ? work.requests(caseId, lane.id, signal) : Promise.resolve([]), [caseId, lane]))
-  const notes = useResource(useCallback((signal: AbortSignal) => lane.messages ? work.observations(caseId, lane.id, signal) : Promise.resolve([]), [caseId, lane]))
-  const shared = useResource(useCallback((signal: AbortSignal) => work.shared(caseId, lane.id, signal), [caseId, lane]))
-  const files = useResource(useCallback((signal: AbortSignal) => phase2.documents(caseId, signal), [caseId]))
-  const action = useAction()
-  const [unposted, setUnposted] = useState('')
-  const base = '/' + role + '/cases/' + caseId
-  const transcript = [
-    ...(messages.data ?? []).map(item => ({ kind: 'message' as const, item })),
-    ...(requests.data ?? []).map(item => ({ kind: 'request' as const, item })),
-    ...(notes.data ?? []).map(item => ({ kind: 'observation' as const, item })),
-  ].sort((a, b) => a.item.created_at.localeCompare(b.item.created_at))
-
-  function reload() {
-    messages.retry(); requests.retry(); notes.retry(); shared.retry(); files.retry()
-  }
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const input = new FormData(form)
-    const body = String(input.get('body'))
-    const kind = String(input.get('mode') ?? 'message')
-    void action.run(async () => {
-      if (kind === 'evidence') {
-        const result = await work.ask(caseId, lane.id, body)
-        requests.setData(items => [...(items ?? []), result])
-      } else if (kind === 'observation' || kind === 'correction') {
-        const result = await work.observe(caseId, lane.id, body, kind === 'correction')
-        notes.setData(items => [...(items ?? []), result])
-      } else {
-        let document = unposted || String(input.get('document') ?? '')
-        const file = input.get('upload')
-        if (!unposted && file instanceof File && file.size) {
-          const result = await phase2.upload(caseId, file, 'other')
-          document = result.id
-          setUnposted(document)
-        }
-        const result = await work.send(caseId, lane.id, body, document || null)
-        messages.setData(items => [...(items ?? []), result])
-        setUnposted('')
-        files.retry()
-      }
-      form.reset()
-    }, kind === 'evidence' ? 'Evidence requested.' : 'Sent to this conversation.')
-  }
-
-  return <div className="workspace-editor">
-    <div className="phase-actions"><button className="button button-outline button-small" type="button" onClick={reload}><RotateCcw size={15} aria-hidden="true" />Refresh</button>
-      {!!shared.data?.unread && lane.messages && <button type="button" className="text-link" onClick={() => void action.run(async () => {
-        await work.read(caseId, lane.id)
-        shared.setData(current => current && { ...current, unread: 0 })
-      })}>{shared.data.unread} unread · Mark as read</button>}</div>
-    <ActionFeedback action={action} />
-    {shared.error && <ResourceState label="shared case information" error={shared.error} retry={shared.retry} />}
-    {role === 'advocate' && shared.data && <details className="phase-details"><summary>Shared case information</summary>
-      {shared.data.summary && <p>{shared.data.summary}</p>}
-      {shared.data.facts.length > 0 && <details><summary>Interview answers</summary><ul className="phase-findings">
-        {shared.data.facts.map((row, i) => <li key={i}><strong>{row.question}</strong><p>{row.answer}</p></li>)}</ul></details>}
-      {shared.data.resolution && <details><summary>Resolution findings</summary>
-        <p>{shared.data.resolution.preference} · {shared.data.resolution.next_action}</p><p>{shared.data.resolution.coverage}</p>
-        {shared.data.resolution.rights.map(right => <div key={right.heading}><strong>{right.heading}</strong><p>{right.meaning}</p>
-          {right.sources.map(source => <a key={source.id} className="text-link" href={source.link} target="_blank" rel="noreferrer">{source.title}</a>)}</div>)}</details>}
-      {shared.data.documents.map((item, i) => <details key={i}><summary>{item.title}</summary><p className="description-text">{item.body}</p></details>)}
-      {!!shared.data.conversation.length && <details><summary>Selected Legal Aid excerpts</summary>
-        {shared.data.conversation.map((item, i) => <p key={i}>{item}</p>)}</details>}
-      {shared.data.limited && <p className="muted">An output needs source permission or a current reviewed version before it can be displayed.</p>}
-    </details>}
-    {messages.error || requests.error || notes.error
-      ? <ResourceState label="conversation" error={messages.error || requests.error || notes.error} retry={reload} />
-      : !messages.data || !requests.data || !notes.data ? <ResourceState label="conversation" error="" retry={reload} />
-      : transcript.length ? <ul className="phase-findings">{transcript.map(({ kind, item }) => <li key={item.id}>
-        <p className="muted"><time dateTime={item.created_at}>{new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(item.created_at))}</time></p>
-        {kind === 'message' ? <><strong>{item.sender_id === account?.id ? 'You' : lane.name}</strong>
-          <p className="description-text">{item.body}</p>
-          {item.document_id && <Link className="text-link" to={base + '/documents?document=' + item.document_id}><FileText size={15} aria-hidden="true" />Open attachment</Link>}</>
-          : kind === 'request' ? <><div className="workspace-title"><strong>Evidence request · {item.description}</strong><Badge status={item.status} /></div>
-            {item.response && <p>{item.response}</p>}
-            {item.document_id && <Link className="text-link" to={base + '/documents?document=' + item.document_id}>Open attached evidence</Link>}
-            {role === 'citizen' && item.status === 'open' && <details className="phase-details"><summary>Respond with evidence</summary>
-              <Reply item={item} caseId={caseId} threadId={lane.id} onReply={value => {
-                requests.setData(rows => rows?.map(row => row.id === value.id ? value : row)); files.retry()
-              }} /></details>}</>
-            : <><strong>{item.correction ? 'Suggested correction' : 'Advocate observation'} · {item.name}</strong>
-              <p>{item.body}</p><Badge status={item.status} />
-              {role === 'citizen' && item.correction && item.status === 'pending' && <div className="phase-actions">
-                {(['accept', 'decline'] as const).map(decision => <button key={decision} className="button button-outline button-small" type="button"
-                  disabled={action.busy} onClick={() => void action.run(async () => {
-                    const value = await work.correction(caseId, lane.id, item.id, decision)
-                    notes.setData(rows => rows?.map(row => row.id === item.id ? value : row))
-                  }, decision === 'accept' ? 'Accepted for case review.' : 'Correction declined.')}>
-                  {decision === 'accept' ? 'Accept as a case clarification' : 'Decline correction'}</button>)}</div>}</>}
-      </li>)}</ul> : <p className="muted">There are no messages or evidence requests in this connection yet.</p>}
-    {(lane.messages || role === 'advocate' && lane.evidence_requests) && !messages.error && !requests.error &&
-      <form className="form-stack workspace-editor" onSubmit={submit}>
-        {role === 'advocate' && <label>Send as<select name="mode" defaultValue={lane.messages ? 'message' : 'evidence'}>
-          {lane.messages && <><option value="message">Message</option><option value="observation">Professional observation</option><option value="correction">Suggested correction</option></>}
-          {lane.evidence_requests && <option value="evidence">Evidence request</option>}</select></label>}
-        <label>Message or request<textarea required rows={3} name="body" maxLength={5000} /></label>
-        {lane.messages && <label>Attach a case document<select name="document" disabled={!!unposted}><option value="">No attachment</option>
-          {files.data?.map(file => <option key={file.id} value={file.id}>{file.original_name}</option>)}</select></label>}
-        {role === 'citizen' && lane.messages && <><label>Or upload an attachment<input name="upload" type="file" accept=".txt,.jpg,.jpeg,.png,.pdf,.docx" disabled={!!unposted}/></label>
-          <p className="muted">Sending shares the selected attachment with this advocate.</p></>}
-        <button className="button button-primary w-fit" type="submit" disabled={action.busy}>Send</button>
-      </form>}
-  </div>
-}
-
-export function CollaborationPanel({ caseId, role }: { caseId: string; role: PortalRole }) {
-  const load = useCallback((signal: AbortSignal) => work.threads(caseId, signal), [caseId])
-  const { data, error, retry } = useResource(load)
-  const [params] = useSearchParams()
-  const [key, setKey] = useState(params.get('thread') ?? '')
-  const lanes = data ?? []
-  const lane = lanes.find(item => item.id === key) ?? lanes[0]
-  return <section className="panel detail-panel">
-    <h2>Case conversation</h2>
-    {!data ? <ResourceState error={error} retry={retry} label="case collaboration" /> : lane ? <>
-      {lanes.length > 1 ? <label>Case collaborator<select value={lane.id} onChange={event => setKey(event.target.value)}>
-        {lanes.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label> : <p>{lane.name}</p>}
-      <Conversation key={lane.id} caseId={caseId} lane={lane} role={role} />
-    </> : <p className="muted">A case conversation opens after a verified advocate accepts your request and you grant communication permissions.</p>}
-  </section>
-}
 export function PrivateNotes({ caseId }: { caseId: string }) {
   const load = useCallback((signal: AbortSignal) => work.note(caseId, signal), [caseId])
   const { data, setData, error, retry } = useResource(load)

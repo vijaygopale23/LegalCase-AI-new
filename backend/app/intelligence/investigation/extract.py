@@ -2,7 +2,7 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass
 
-from ...documents.decoder import AMOUNT
+from ..numbers import monetary_facts
 from ...documents.reading import Entry
 from ...workbench.extract import APPROXIMATE, TIMELINE_DATE, normalize_amount, normalize_date, party_names
 from ...workbench.types import Source
@@ -17,6 +17,7 @@ EVENTS = {
     "handover": "Key handover", "move_out": "Move-out", "refund_request": "Refund request",
     "deduction": "Deposit deduction", "refund": "Deposit refund", "agreement": "Rental agreement",
     "incident": "Reported event", "contract": "Contractual performance", "diagnosis": "Technical examination",
+    "rent": "Rent", "compensation": "Compensation", "remedy": "Requested remedy", "warranty_terms": "Warranty terms",
 }
 PATTERNS = {
     "diagnostic_request": r"(?:requested?|ask(?:ed)?|seeking).{0,42}(?:diagnos\w*|inspection report|supporting evidence)",
@@ -38,6 +39,8 @@ FIELD_EVENT = {
     "payment_date": ("deposit", "date"), "handover_date": ("handover", "date"),
     "visit_date": ("service", "date"), "damage": ("inspection", "damage"),
     "refund": ("agreement", "refund_terms"),
+    "rent_amount": ("rent", "amount"), "warranty_exclusion": ("warranty_terms", "exclusion"),
+    "warranty_repair": ("warranty_terms", "repair_condition"), "warranty_replacement": ("warranty_terms", "replacement_condition"),
 }
 TOKENS = {
     "charging": r"charg\w* (?:problem|issue|fault|failure)|(?:would|does|did) not charge",
@@ -130,7 +133,8 @@ def extract(origin: Origin) -> list[Atom]:
         possible = POSSIBLE_DAMAGE.search(fragment)
         visible = EXTERNAL_DAMAGE.search(fragment)
         dates = TIMELINE_DATE.findall(fragment)
-        amounts = AMOUNT.findall(fragment)
+        money = monetary_facts(fragment)
+        amounts = [value for value, _, _ in money]
         event = next((key for key, pattern in PATTERNS.items() if re.search(pattern, fragment, re.I)), "")
         diagnostic = origin.record in ("diagnosis", "technical") and bool(origin.source.document_id)
         if diagnostic and dates and re.search(r"\b(?:(?:examined|examination|test(?:ed|ing)?|inspect\w*|report date)\b|date\s*:)", fragment, re.I):
@@ -175,9 +179,21 @@ def extract(origin: Origin) -> list[Atom]:
                         add(event, "date", day, approximate=bool(APPROXIMATE.search(fragment)))
                 else:
                     add(event or origin.hint or "incident", "date", " / ".join(distinct), qualifier=qualifier, approximate=uncertain)
-        if len(amounts) == 1 and event in ("purchase", "deposit", "refund", "deduction"):
-            add(event, "amount", amounts[0], qualifier=qualifier,
-                approximate=bool(APPROXIMATE.search(fragment) or re.search(r"\b(?:requested?|due|estimated)\b", fragment, re.I)))
+        for value, _, purpose in money:
+            if purpose in ("tax", "repair") or not purpose and len(money) != 1:
+                continue
+            purpose = purpose or event
+            if purpose == "deposit" and event == "deduction":
+                purpose = event
+            if purpose in ("deposit", "rent", "deduction") and not rental:
+                continue
+            if purpose == "purchase" and rental and event != "purchase":
+                continue
+            conditional = APPROXIMATE.search(fragment) or re.search(r"\b(?:requested?|due|estimated|seeks?|claiming|proposed|shall pay)\b", fragment, re.I)
+            if purpose in ("purchase", "deposit", "refund", "deduction", "rent", "compensation"):
+                agreement = origin.record == "agreement" and purpose == "deposit"
+                add("agreement" if agreement else purpose, "agreed_amount" if agreement else "amount", value,
+                    qualifier=qualifier if purpose == event else "", approximate=bool(conditional) and not agreement)
         if rental and origin.hint == "deposit" and len(amounts) == 1:
             add("deposit", "amount", amounts[0])
         duration = DURATION.search(fragment)
@@ -200,6 +216,8 @@ def extract(origin: Origin) -> list[Atom]:
             add("diagnosis", "diagnostic_cause", fragment[:245])
         if event == "denial" and not rental:
             add("denial", "coverage", "Whether a stated warranty exclusion applies")
+        if re.search(r"\b(?:want|seek|request|demand)\b.{0,38}\b(?:replacement|refund|repair|compensation)\b", fragment, re.I):
+            add("remedy", "requested_outcome", fragment[:240])
         if origin.hint == "handover" and dates:
             add("handover", "date", dates[0])
         if rental and re.search(r"\b(?:painting|cleaning|repairs)\b", fragment, re.I) and re.search(r"\b(?:damag|repair|deduct|cost)\w*", fragment, re.I):

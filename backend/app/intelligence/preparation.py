@@ -10,6 +10,7 @@ from ..workbench.types import Source
 from .interview import DEPOSIT, LOCAL, OUTSIDE, URGENT
 from .investigation.extract import Origin, extract
 from .matter import DEFECT, PRODUCT, PURCHASE, WARRANTY, identify_matter
+from .numbers import monetary_facts
 
 
 class Finding(BaseModel):
@@ -52,6 +53,9 @@ class Overview(BaseModel):
     mode: Literal["local", "gemini", "fallback"] = "local"
     highlights: list[Source] = Field(default_factory=list)
     document_findings: list[CrossFinding] = Field(default_factory=list)
+    records_available: int = 0
+    records_required: int = 0
+    supporting_documents: list[Source] = Field(default_factory=list)
 
 
 class GeminiFocus(BaseModel):
@@ -103,7 +107,8 @@ def recorded_amount(sources, context, excluded=None):
     for item in sources:
         for segment in re.split(r";\s*|,\s+", item.quote):
             if context.search(segment) and not (excluded and excluded.search(segment)):
-                amounts = AMOUNT.findall(segment)
+                amounts = [value for value, _, purpose in monetary_facts(segment)
+                           if purpose not in ("rent", "compensation", "tax", "repair")]
                 if len(amounts) == 1:
                     return amounts[0], item
     return "", None
@@ -321,7 +326,9 @@ def assess(context, material, location, outcome, evidence, timeline, claims, con
     stage = ("Archived" if context.case.status == "closed" else "Urgent help" if action.target == "legal-aid" else
              "Gather evidence" if action.target == "documents" else
              "Review evidence" if known_documents else "Clarify details")
-    return Overview(title=matter.title if matter.key != "other" else context.case.title,
+    stored_title = context.case.title
+    title = stored_title if stored_title and stored_title != identify_matter(context.description).title else matter.title
+    return Overview(title=title,
                     category=matter.category if matter.key != "other" else context.case.category,
                     subtype=matter.subtype, location=place, jurisdiction=jurisdiction, stage=stage, summary=summary,
                     outcome=desired or "Outcome to confirm", facts=facts, parties=parties, events=events,

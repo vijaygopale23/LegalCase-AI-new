@@ -198,7 +198,7 @@ def pathways(matter: Matter, authorities: list[Authority], legal: dict) -> list[
     return routes
 
 
-def message_details(matter: Matter, preference: Preference, label: str) -> tuple[str, str, str]:
+def message_details(matter: Matter, preference: Preference, label: str, alternatives: list[str]) -> tuple[str, str, str]:
     item = matter.subject if matter.kind == "consumer" else "the rental deposit" if matter.kind == "rental" else "the matter described below"
     reported = f"My records refer to {item}"
     reported += f" (recorded amount {format_amount(matter.amount)})" if matter.amount is not None else ""
@@ -214,6 +214,8 @@ def message_details(matter: Matter, preference: Preference, label: str) -> tuple
     recipient = matter.seller or ("Warranty or service team" if matter.kind == "consumer" else
                                   "Landlord or property manager" if matter.kind == "rental" else "[recipient]")
     remedy = f"I request {label[:1].lower() + label[1:]}.{claimed}"
+    if alternatives:
+        remedy += " If my primary request is unavailable, please consider " + ", ".join(alternatives).lower() + " as alternatives."
     already = matter.diagnostic_requested
     tech = (f"To: {recipient}\n\n" + ("I am following up on my earlier request for the inspection findings. " if already else
             "I am writing to request the basis for the warranty decision. ") + reported +
@@ -240,8 +242,9 @@ def task_state(key: str, title: str, matter: Matter, progress: dict, records: tu
                        label="Check chronology" if key == "prepare.timeline" else "Add supporting record"))
 
 
-def roadmap(matter: Matter, legal: dict, progress: dict, preference: Preference, label: str, authorities: list[Authority]) -> list[Step]:
-    technical, deduction, complaint = message_details(matter, preference, label)
+def roadmap(matter: Matter, legal: dict, progress: dict, preference: Preference, label: str, authorities: list[Authority],
+            alternatives: list[str]) -> list[Step]:
+    technical, deduction, complaint = message_details(matter, preference, label, alternatives)
     steps = []
     resolved = preference.outcome not in ("unresolved", "partial")
 
@@ -411,8 +414,12 @@ def build(matter: Matter, legal: dict, preference: Preference, progress: dict) -
         preference = preference.model_copy(update={"remedy": chosen_remedy(matter.kind, matter.outcome), "amount": "", "justification": ""})
     if preference.remedy not in valid:
         preference = preference.model_copy(update={"remedy": valid[next(iter(valid))].key})
+    preference = preference.model_copy(update={"alternatives": [
+        key for key in preference.alternatives if key in valid and key != preference.remedy
+    ]})
     authorities = authorities_for(matter, legal)
-    steps = roadmap(matter, legal, progress, preference, valid[preference.remedy].label, authorities)
+    steps = roadmap(matter, legal, progress, preference, valid[preference.remedy].label, authorities,
+                    [valid[key].label for key in preference.alternatives])
     rights = rights_for(legal, matter, matter.contested)
     if not rights:
         coverage = "No verified provisions were retrieved for this issue or location. Practical preparation remains available."

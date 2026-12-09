@@ -45,8 +45,18 @@ Run `start.cmd` from the project root. Open http://127.0.0.1:5173. The script ch
 
 ## Artifacts and remaining verification
 
+Final redevelopment Phase 4 uses 135 validated passages, including eight BNSS passages from official NCRB text. The repeated 14-query retrieval benchmark used `hybrid_numpy`. All 99 backend tests, ten grouped Chrome chatbot checks and 14 Chrome regression groups in each portal passed. See [Phase 4 chatbot verification](AI-CHATBOTS.md) for the corpus hash, baseline comparison, graphs and export checks.
+
 - Reproducible inputs and labels are in [fixtures.py](fixtures.py) and [labels.json](labels.json). [run.py](run.py) generates [raw metrics](results.json), [retrieval results by query](retrieval.csv) and the [retrieval chart](retrieval.svg).
 - Local Chrome results and the QA harness are in `data/final-qa/browser-results.json` and `data/final-qa/browser.cjs`. The mind-map capture is `data/final-qa/warranty-mind-map.png`. The fictional inputs are in `data/final-qa/fixtures/` and the six PDF/DOCX pairs are in `data/final-qa/exports/`. Export verification covered the rendered PDFs and the editable DOCX XML packages. These directories are Git-ignored.
 - The complete backend run passed 85 tests. Post-walkthrough reruns passed 20 preparation, investigation, studio and account tests, 16 investigation, readability, drafting and resolution tests, 26 Resolution, authentication and intelligence tests, and six final drafting tests. ESLint, TypeScript and the Vite production build passed. The build reports its existing chunk-size advisory.
 - The retained Chrome log records 72 passing checks and one failed first attempt at cold Resolution. The corrected cold-start requests and remedy workflow passed the later retest in the same log.
 - Full manual coverage of every control, independent human relevance judgments, accessibility auditing across the whole site and production deployment are **NOT TESTED**. Native Word visual rendering is **BLOCKED** by the local renderer. Installation of an alternate renderer was outside the verification performed.
+
+See [Citizen Portal verification](CITIZEN-PORTAL.md) for the final redevelopment Phase 2 browser, migration, accessibility, and export results.
+
+See [Advocate Portal verification](ADVOCATE-PORTAL.md) for the final redevelopment Phase 3 workspaces, radial graph, scoped review, browser captures, and export results.
+
+Final redevelopment Phase 5 exercised 41 template types, passed all 102 backend tests and passed five grouped drafting flows in Chrome. The reruns passed 14 citizen, 14 advocate and ten chatbot groups. The retrieval benchmark used 135 validated passages, the exact NumPy fallback and the same corpus SHA-256 listed in the drafting verification. Representative PDFs were visually inspected and DOCX packages were validated structurally. Native Word rendering remains open. [Drafting Studio verification](DRAFTING-STUDIO.md) · [Template audit](TEMPLATE-AUDIT.md)
+
+Final redevelopment Phase 6 adds an isolated academic discovery roster and a dedicated permission-aware Messages workspace. All 104 backend tests passed. Chrome passed six Phase 6 workflow groups, five drafting regression groups, 14 citizen scenarios, 14 advocate scenarios and 10 chatbot scenarios. The public retrieval rerun used 135 validated passages and the exact NumPy fallback, with corpus SHA-256 `b8b5e34fe043e8d48be0a373d998325b0f0039b9b7d6c484da45c1d9e982d63c`. The matching benchmark uses a separate fictional roster and measures local case relevance. [Advocate matching](ADVOCATE-MATCHING.md) · [Collaboration](COLLABORATION.md)

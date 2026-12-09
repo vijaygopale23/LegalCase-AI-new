@@ -1,0 +1,10 @@
+[
+  {"id":"warranty","description":"A laptop shuts down and the service centre refused warranty coverage after a reported inspection.","location":"Pune, Maharashtra","language":"mr","relevant":{"sana-kulkarni":3,"meera-sen":1}},
+  {"id":"rental","description":"A landlord retained a security deposit after the tenant returned the keys to a rental flat.","location":"Pune, Maharashtra","language":"mr","relevant":{"dev-patil":3,"isha-kamat":1}},
+  {"id":"contract","description":"A signed agreement for packaging work sets payment terms. The client disputes the balance on an unpaid invoice.","location":"Mumbai, Maharashtra","language":"en","relevant":{"arif-desai":3,"meera-sen":1}},
+  {"id":"employment","description":"A worker says their employer withheld salary and issued a dismissal letter.","location":"Pune, Maharashtra","language":"hi","relevant":{"nisha-iyer":3}},
+  {"id":"property","description":"Two neighbours dispute the boundary and title to property they occupy.","location":"Nashik, Maharashtra","language":"mr","relevant":{"isha-kamat":3,"dev-patil":1}},
+  {"id":"mixed","description":"I bought a printer with a warranty and it stopped working. Separately, the landlord withheld my rental deposit.","location":"Pune, Maharashtra","language":"mr","relevant":{"sana-kulkarni":3,"dev-patil":2,"meera-sen":1}},
+  {"id":"unclear","description":"I need advice because an arrangement may be a problem.","location":"","language":"auto","relevant":{}},
+  {"id":"unavailable","description":"A tenant requests return of the deposit after handing back their rented flat.","location":"Pune, Maharashtra","language":"mr","exclude":["dev-patil","isha-kamat","arif-desai","meera-sen"],"relevant":{}}
+]

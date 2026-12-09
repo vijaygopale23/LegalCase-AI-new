@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from .config import COOKIE_NAME, Settings
 from .db import get_db, utc_now
-from .models import AuditLog, AuthSession, Role, User
+from .models import AuditLog, AuthSession, DiscoveryFixtureAccount, Role, User
 
 PASSWORDS = PasswordHash.recommended()
 DUMMY_HASH = PASSWORDS.hash(str(uuid4()))
@@ -62,7 +62,7 @@ def current_user(request: Request, db: Database) -> User:
         session = db.get(AuthSession, claims["jti"])
         if session and session.user_id == claims["sub"] and session.expires_at > utc_now():
             user = db.get(User, session.user_id)
-            if user:
+            if user and not (request.app.state.settings.environment == "production" and db.get(DiscoveryFixtureAccount, user.id)):
                 return user
     raise HTTPException(401, "Sign in to continue.")
 

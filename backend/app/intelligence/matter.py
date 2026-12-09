@@ -16,25 +16,36 @@ class Matter:
     category: str
     subtype: str
     title: str
+    secondary: tuple[str, ...] = ()
 
 
 def identify_matter(text: str) -> Matter:
-    if RENTAL.search(text) and DEPOSIT.search(text):
+    purchase = bool(PURCHASE.search(text) and PRODUCT.search(text))
+    rental = bool(RENTAL.search(text) and DEPOSIT.search(text))
+    warranty = bool(WARRANTY.search(text) or purchase and DEFECT.search(text))
+    if rental and not (warranty and purchase):
         return Matter("rental", "Housing & property", "Rental deposit dispute", "Rental deposit and refund dispute")
-    if WARRANTY.search(text) or (PURCHASE.search(text) and DEFECT.search(text)):
+    if warranty:
         match = PRODUCT.search(text)
         product = match[0].lower() if match else "product"
+        overlap = ("Rental deposit",) if rental else ()
         if DEFECT.search(text):
             return Matter("warranty", "Consumer", "Defective product and warranty service",
                           f"Defective {product} and disputed warranty service" if WARRANTY.search(text)
-                          else f"Defective {product} after purchase")
-        return Matter("warranty", "Consumer", "Product warranty service", f"Warranty service for {product}")
+                          else f"Defective {product} after purchase", overlap)
+        return Matter("warranty", "Consumer", "Product warranty service", f"Warranty service for {product}", overlap)
     if RENTAL.search(text):
         return Matter("housing", "Housing & property", "Rental or housing concern", "Rental or housing concern")
     if re.search(r"\b(?:employer|employment|salary|wages?|dismissal|workplace)\b", text, re.I):
         return Matter("employment", "Employment", "Workplace or pay concern", "Workplace or pay concern")
-    if re.search(r"\b(?:divorce|custody|spouse|maintenance)\b", text, re.I):
+    if re.search(r"\b(?:divorce|custody|spouse|spousal maintenance|child support)\b", text, re.I):
         return Matter("family", "Family", "Family matter", "Family matter")
+    if re.search(r"\b(?:boundary dispute|title deed|land title|property possession|encroachment|partition of property)\b", text, re.I):
+        return Matter("property", "Housing & property", "Property rights or possession", "Property rights or possession")
+    if re.search(r"\b(?:loan recovery|unpaid loan|unpaid invoice|outstanding debt|money recovery|promissory note)\b", text, re.I):
+        return Matter("financial", "Other", "Financial recovery dispute", "Reported financial recovery dispute")
+    if re.search(r"\b(?:breach of contract|contractual|contract (?:for|between)|signed agreement|purchase order)\b", text, re.I):
+        return Matter("contract", "Other", "Contractual dispute", "Contractual terms and performance")
     if re.search(r"\b(?:seller|consumer|bought|purchase|refund|order number|non.delivery)\b", text, re.I):
         return Matter("consumer", "Consumer", "Purchase or service dispute", "Purchase or service dispute")
     return Matter("other", "Other", "Issue to clarify", "Legal problem to clarify")

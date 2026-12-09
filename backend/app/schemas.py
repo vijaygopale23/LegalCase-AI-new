@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
 
 from .models import CaseStatus, Role
 
@@ -84,3 +84,7 @@ class AdvocateReview(BaseModel):
     verification_status: Literal["pending", "verified", "rejected"]
     verified_at: datetime | None
     verification_reason: str | None = None
+    academic_fixture: bool = False
+    professional_review: str = ""
+    practice_details: dict = Field(default_factory=dict)
+    has_verification_material: bool = False

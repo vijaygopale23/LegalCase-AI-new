@@ -6,6 +6,7 @@ from time import perf_counter
 from sqlalchemy import select
 
 from ..access import access_for
+from ..documents.catalog import passages_for
 from ..intelligence.case_diff import compare, entry
 from ..intelligence.investigation.extract import extract, group_claims
 from ..intelligence.investigation.presentation import build_timeline, discrepancies, evidence_gaps, unique_sources
@@ -16,7 +17,7 @@ from ..intelligence.matter import identify_matter
 from ..intelligence.provider import fingerprint
 from ..intelligence.readiness import fits_case
 from ..models import Draft, ProfessionalDraftBasis, ProfessionalIntake, ProfessionalInvestigation, ProfessionalReview, SavedResearch
-from ..models.workspace import ShareAccess
+from ..models.workspace import InvitationScope, ShareAccess
 from .extract import TIMELINE_DATE, normalize_date
 from .inquiry_graph import build
 from .inquiry_research import precedent_research, research, strategy_options
@@ -57,7 +58,7 @@ def verification(origins, cached, settings, scope):
     atoms = []
     for origin in origins:
         source_id = origin.source.id
-        key = fingerprint(4, VERSION, origin.entity, origin.subject, origin.party, origin.record, origin.reference,
+        key = fingerprint(5, VERSION, origin.entity, origin.subject, origin.party, origin.record, origin.reference,
                           origin.hint, origin.source.model_dump(mode="json"), [field.model_dump(mode="json") for field in origin.fields])
         previous = prev_scans.get(source_id)
         if previous and previous["revision"] == key:
@@ -92,9 +93,11 @@ def verification(origins, cached, settings, scope):
 
 def scope_for(db, case, user, access):
     grant = db.get(ShareAccess, (case.id, user.id)) if not access.owner else None
-    # Sorting makes selection ordering irrelevant. A narrowed grant cannot revive an old review.
-    return fingerprint(VERSION, grant.invitation_id if grant else "", access.owner, access.description, access.interview,
-                       access.evidence, access.timeline, access.summary)
+    permission = db.get(InvitationScope, grant.invitation_id) if grant else None
+    narrowing = permission.selection.get("narrowing_version", 0) if permission else 0
+    basis = (VERSION, grant.invitation_id if grant else "", access.owner, access.description, access.interview,
+             access.evidence, access.timeline, access.summary)
+    return fingerprint(*basis, narrowing) if narrowing else fingerprint(*basis)
 
 
 def material_for(db, case, access, files):
@@ -106,6 +109,12 @@ def material_for(db, case, access, files):
     kind = identify_matter(material).key
     if kind == "other" and re.search(r"\b(?:contract|clause|breach|agreement|purchase order)\b", material, re.I):
         kind = "contract"
+    if kind == "other" and files:
+        doc_text = " ".join(passage.text[:850] for file in files[:12] if file not in court
+                            for passage in passages_for(db, file.id)[:4])
+        kind = identify_matter(material + " " + doc_text).key
+        if kind != "other":
+            material += " " + doc_text
     return court, material, kind, bool(re.search(r"\b(?:maharashtra|pune|mumbai|nagpur|nashik|thane)\b",
         description + " " + (meta.location if meta else "") + " " + " ".join(
             item.value for file in files if file.kind == "agreement" for item in file.findings
@@ -138,8 +147,10 @@ def recorded_events(files):
                         "reported" if precision == "day" else "approximate")
 
 
-def project(value):
+def project(value, files):
     return {
+        "Document": {file.id: entry(file.name, file.category + " · " + file.extraction)
+                     for file in files},
         "Evidence finding": {row.claim.id: entry(row.claim.description, row.status.replace("_", " ") + " · " +
              row.explanation + (" · Professional review: " + row.professional.review.state + ". " +
                                 ("Reconsideration requested. " if row.professional.review.reconsider else "") +
@@ -229,7 +240,7 @@ def load_inquiry(db, case, user, services, *, include_graph=True):
                 "contract": "The discrepancy may affect the scope or timing of a contractual obligation.",
             }.get(event, "The difference may affect which account can support the material fact. Establish the context and independent record.")
             value.comparisons.append(Comparison(**item.model_dump(), significance=significance,
-                professional=target(item.id, fingerprint(item.model_dump(mode="json")), item.reason, refs)))
+                professional=target(item.id, fingerprint(item.model_dump(mode="json", exclude={"comparison_type"})), item.reason, refs)))
         relevant = [file for file in readings if fits_case(file, kind, material)]
         value.gaps = evidence_gaps(kind, verified, all_discrepancies, relevant, outcome)
         if kind == "contract" and value.findings:
@@ -328,8 +339,9 @@ def load_inquiry(db, case, user, services, *, include_graph=True):
     if any(file.extraction != "complete" for file in files):
         notices.append("Some records have incomplete extraction. Check the originals in Documents.")
     value.notice = " ".join(notices)
-    current = project(value)
-    basis = fingerprint(scope, value.title, value.summary, current, [item.model_dump(mode="json") for item in value.issues],
+    current = project(value, files)
+    report_facts = {key: rows for key, rows in current.items() if key != "Document"}
+    basis = fingerprint(scope, value.title, value.summary, report_facts, [item.model_dump(mode="json") for item in value.issues],
                         value.model_dump(mode="json", include={"procedure"})["procedure"],
                         [item.model_dump(mode="json") for item in value.precedents],
                         [item.review.model_dump(mode="json") for item in value.review_targets() if item.review])
@@ -340,8 +352,12 @@ def load_inquiry(db, case, user, services, *, include_graph=True):
         db.add(cached)
     else:
         same_scope = cached.scope == scope
+        same_history = same_scope and (access.owner or ("Document" in cached.projection and
+                         set(cached.projection["Document"]) <= allowed))
         changes = compare(cached.projection, current) if same_scope and cached.projection != current else []
-        if access.owner and changes:
+        if not same_history:
+            cached.updates = []
+        elif changes:
             from ..db import utc_now
 
             cached.updates = [{"at": utc_now().isoformat(), "changes": changes[:100]}, *cached.updates][:15]
@@ -349,8 +365,7 @@ def load_inquiry(db, case, user, services, *, include_graph=True):
             cached.metrics = [metrics, *(cached.metrics if same_scope else [])][:30]
             cached.scans, cached.findings = scans, findings
         cached.revision, cached.scope, cached.projection = basis, scope, current
-    if access.owner:
-        value.changes = cached.updates
+    value.changes = cached.updates
     for draft, saved in db.execute(select(Draft, ProfessionalDraftBasis).join(ProfessionalDraftBasis).where(
         Draft.case_id == case.id, Draft.author_id == user.id)):
         if saved.revision != basis and access.owner:

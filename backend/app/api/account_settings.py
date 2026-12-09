@@ -41,6 +41,10 @@ class PasswordInput(Input):
     new_password: Password
 
 
+class LanguageInput(Input):
+    language: Language
+
+
 def settings_row(db, user):
     row = db.get(AccountSettings, user.id)
     if row is None:
@@ -119,13 +123,24 @@ def save_profile(payload: ProfileInput, user: CaseUser, db: Database, request: R
         audit(db, user.id, "advocate.reverification_requested", "user", user.id)
     user.name = payload.name
     row = settings_row(db, user)
-    for key in ("phone", "language", "location", "practice", "experience", "introduction"):
+    for key in ("phone", "location", "practice", "experience", "introduction"):
         setattr(row, key, getattr(payload, key))
+    if "language" in payload.model_fields_set:
+        row.language = payload.language
     audit(db, user.id, "account.profile_updated", "user", user.id)
     if email_changed:
         start_session(db, user, response, request.app.state.settings)
     else:
         db.commit()
+    return output(db, user)
+
+
+@router.put("/profile/language")
+def save_language(payload: LanguageInput, user: CaseUser, db: Database, request: Request):
+    mutate(db, user, request)
+    settings_row(db, user).language = payload.language
+    audit(db, user.id, "account.language_updated", "user", user.id)
+    db.commit()
     return output(db, user)
 
 

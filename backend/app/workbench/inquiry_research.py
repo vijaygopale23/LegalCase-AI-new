@@ -1,5 +1,8 @@
+from decimal import Decimal
+
 from ..intelligence.investigation.presentation import unique_sources
-from ..intelligence.resolution.legal import TOPICS, legal_material, references
+from ..intelligence.resolution.legal import TOPICS, commission_band, legal_material, references
+from ..intelligence.resolution.planning import format_amount
 from ..legal.retrieval import terms
 from ..legal.sources import SOURCE_BY_KEY, checked_passage
 from .inquiry_types import Argument, Issue, Precedent, Requirement, Strategy
@@ -12,11 +15,11 @@ ISSUES = {
          ("defect", "deficiency"), "A service record can document a reported symptom while leaving its onset and cause open.",
          "Compare the purchase date with the first dated report and the technician’s observations."),
         ("exclusion", "Does the available record support the stated reason for withholding warranty service?",
-         ("inspection", "denial", "diagnostic_request"), ("defect", "deficiency"),
+         ("inspection", "denial", "diagnostic_request", "diagnosis", "warranty_terms"), ("defect", "deficiency"),
          "An initial visual check can miss internal damage. A later allegation needs its own diagnostic basis.",
          "Obtain the complete warranty wording, inspection photographs and diagnostic findings."),
         ("remedy", "Which remedy can be investigated against the agreement and the evidence?",
-         ("purchase", "defect", "denial", "refund_request"), ("repair", "replacement", "refund"),
+         ("purchase", "defect", "denial", "refund_request", "warranty_terms", "remedy"), ("repair", "replacement", "refund"),
          "Repair, replacement and refund can depend on different provisions, operative terms and factual findings.",
          "Confirm the requested relief, complete warranty terms and written response before choosing a route."),
     ),
@@ -100,6 +103,9 @@ def research(kind, rows, gaps, retrieval, maharashtra):
     issues, arguments = [], []
     for identifier, question, events, topics, alternative, action in ISSUES.get(kind, ()):
         relevant = [row for row in rows if row.claim.atom.event in events]
+        if identifier == "defect":
+            relevant = [row for row in relevant if not (
+                row.claim.atom.event == "purchase" and row.claim.atom.attribute not in ("date", "occurred"))]
         if not relevant:
             continue
         linked = {row.claim.id for row in relevant}
@@ -107,7 +113,10 @@ def research(kind, rows, gaps, retrieval, maharashtra):
         opposing = unique_sources(source for row in relevant for item in row.conflicts for source in item.sources)
         missing = list(dict.fromkeys(gap.title for gap in gaps if gap.claim_id in linked))
         if not missing and any(row.status != "supported" for row in relevant):
-            missing = [action]
+            missing = ["Confirm the authorship, applicability and scope of the relevant records."]
+        if identifier == "exclusion" and any(row.claim.atom.attribute == "exclusion" for row in relevant):
+            alternative = ("The recorded exclusion can be compared with the original inspection and any later diagnosis. "
+                           "Verify that the same device, policy version and observation scope apply before assessing the refusal.")
         provisions = requirements(material, topics, relevant, missing)
         issues.append(Issue(id=identifier, question=question, character="Issue for investigation", claim_ids=list(
             dict.fromkeys(row.claim.id for row in relevant)), supporting=supporting[:8], opposing=opposing[:8],
@@ -134,16 +143,23 @@ def research(kind, rows, gaps, retrieval, maharashtra):
             investigation=row.action or "Compare the original source and any independent record.") for row in rows[:12])
     procedure = []
     if kind in ("warranty", "consumer"):
-        paid = list(dict.fromkeys(row.claim.atom.value for row in rows if row.claim.atom.event == "purchase"
-                                  and row.claim.atom.attribute == "amount"))
-        consideration = " Recorded consideration claims: " + ", ".join(paid[:4]) + "." if paid else ""
+        purchases = [row for row in rows if row.claim.atom.event == "purchase" and row.claim.atom.attribute == "amount"
+                     and row.claim.atom.normalized and row.claim.atom.normalized.startswith("INR ")]
+        recorded = {Decimal(row.claim.atom.normalized.split()[1]) for row in purchases
+                    if any(source.document_id for source in row.claim.sources)
+                    or any(source.document_id for match in row.supports for source in match.sources)}
+        amount = next(iter(recorded)) if len(recorded) == 1 and all(row.status != "conflicting" for row in purchases) else None
+        forum = commission_band(material, amount)
+        consideration = (f"If {format_amount(amount)} is the consideration actually paid, the verified monetary bands indicate "
+                         f"the {forum}. Check payment, the territory and any special filing route." if forum else
+                         "Verify the consideration actually paid before identifying a tier. The record or available rules leave the tier unresolved.")
         procedure = [
             {"title": title, "assessment": assessment, "sources": [cite for item in requirements(material, keys, []) for cite in item.sources]}
             for title, keys, assessment in (
                 ("Territorial and subject-matter jurisdiction", ("territory", "complaint"),
                  "Confirm consumer status, the place of transaction or alleged failure, party addresses and the proper Commission."),
                 ("Pecuniary jurisdiction", ("district", "state", "national"),
-                 "Verify the consideration actually paid against the applicable rules. The claimed remedy alone cannot determine the tier." + consideration),
+                 consideration),
                 ("Limitation and filing", ("limit", "portal"),
                  "Identify and verify the legally relevant cause-of-action date. A recorded service visit or complaint date alone is insufficient to calculate a deadline."),
             )
@@ -209,9 +225,14 @@ def precedents_for(candidates, retrieval):
                 search = retrieval.search(query, source_keys=(key,), sections=(section,))
             except (OSError, RuntimeError, ValueError):
                 continue
-            hit = next((item for item in search.passages if item.source_key == key and item.section == section
-                        and checked_passage(item) and item.checksum and item.retrieved_on
-                        and all(anchor in item.text.casefold() for anchor in data["anchors"][section])), None)
+            def supports(item):
+                return (item.source_key == key and item.section == section and checked_passage(item) and
+                        item.checksum and item.retrieved_on and
+                        all(anchor in item.text.casefold() for anchor in data["anchors"][section]))
+
+            hit = next((item for item in search.passages if supports(item)), None)
+            if not hit and hasattr(retrieval, "scoped_passages"):
+                hit = next((item for item in retrieval.scoped_passages(key, section) if supports(item)), None)
             if hit:
                 excerpt = " ".join(hit.text.split()[:20])
                 paragraph = " · paras. 13–14" if key == "sci-yash-raj" and section == "reasoning" and hit.page == 11 else (

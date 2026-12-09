@@ -10,7 +10,7 @@ from ..models.intelligence import DocumentReading
 from .reading import Reading, read_document
 from .schemas import PassageView
 
-READING_VERSION = 1
+READING_VERSION = 4
 
 
 class AnalyzedFile(BaseModel):
@@ -34,12 +34,17 @@ def passages_for(db, document_id: str) -> list[PassageView]:
 def analysis_for(db, document, metadata) -> tuple[DocumentReading, AnalyzedFile]:
     passages = passages_for(db, document.id)
     extraction = metadata.status if metadata else "unprocessed"
-    version = 2 if any("refundable" in p.text.casefold() or "refunded" in p.text.casefold() for p in passages) else READING_VERSION
-    key = fingerprint(version, document.sha256, extraction, [(p.id, p.text, p.method) for p in passages])
+    inputs = (document.sha256, extraction, [(p.id, p.text, p.method) for p in passages])
+    key = fingerprint(READING_VERSION, *inputs)
     row = db.get(DocumentReading, document.id)
     if row is None or row.source_key != key:
         reading = read_document(document.id, document.original_name, passages)
-        data = {"source_key": key, "result": reading.model_dump(mode="json")}
+        result = reading.model_dump(mode="json")
+        data = {"source_key": key, "result": result}
+        if row and row.reviewed_key == row.source_key and row.source_key in (fingerprint(1, *inputs), fingerprint(2, *inputs), fingerprint(3, *inputs)) and (
+                row.result.get("findings") == result.get("findings") and row.result.get("missing") == result.get("missing")
+                and row.result.get("kind") == result.get("kind")):
+            data["reviewed_key"] = key
         db.execute(insert(DocumentReading).values(document_id=document.id, **data)
                    .on_conflict_do_update(index_elements=["document_id"], set_=data))
         if row:

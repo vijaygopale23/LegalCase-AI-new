@@ -12,7 +12,7 @@ from ..db import utc_now
 from ..documents.catalog import catalog
 from ..intelligence.case_analysis import case_documents, context_for, evidence_inventory, save_context
 from ..intelligence.matter import identify_matter
-from ..intelligence.preparation import Action, GeminiFocus, OUTCOME, Overview, assess, clauses, finding
+from ..intelligence.preparation import Action, GeminiFocus, OUTCOME, Overview, assess, clauses, finding, rental_details, warranty_details
 from ..intelligence.provider import GenerationUnavailable, analysis_lock, fingerprint
 from ..intelligence.readiness import (DocumentWorkspace, PreparationWorkspace, checklist_for, compare_files,
                                      fits_case, next_question, relevant_requirements)
@@ -29,12 +29,13 @@ from ..workbench.types import Source
 from .intelligence import Citizen, INTAKE_NAMESPACE
 
 router = APIRouter(tags=["Citizen case preparation"])
-OVERVIEW_VERSION = 3
+OVERVIEW_VERSION = 6
 
 
 class PrepareInput(StartIntake):
     location: Annotated[str, StringConstraints(strip_whitespace=True, max_length=180)] = ""
     outcome: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=140)] = ""
 
 
 class ClarificationInput(Input):
@@ -53,11 +54,19 @@ class CaseCard(BaseModel):
     stage: str
     summary: str
     next_action: Action
+    location: str
+    financial_fact: str = ""
+    records_available: int
+    records_required: int
 
 
 def card(case: Case, value: Overview, changed: datetime) -> CaseCard:
+    amount = next((item.value for item in value.facts if item.label in ("Purchase amount", "Security deposit")
+                   and item.state != "unknown"), "")
     return CaseCard(id=case.id, status=case.status, updated_at=changed, title=value.title, category=value.category,
-                    subtype=value.subtype, stage=value.stage, summary=value.summary, next_action=value.next_action)
+                    subtype=value.subtype, stage=value.stage, summary=value.summary, next_action=value.next_action,
+                    location=value.location, financial_fact=amount, records_available=value.records_available,
+                    records_required=value.records_required)
 
 
 def preparation_state(db, context, material, conflicts, stated_outcome):
@@ -119,6 +128,11 @@ def snapshot(db, case, user):
                        timeline(claims, conflicts), claims, conflicts)
         value.questions = [ready.question.text] if ready.question else []
         value.document_findings = library.findings
+        value.records_available, value.records_required = ready.complete, ready.total
+        value.supporting_documents = list({
+            source.document_id: source for item in ready.checklist if item.status == "available"
+            for source in item.sources if source.document_id
+        }.values())
         document_facts = {item.key: item for file in library.documents if fits_case(file, kind, context.description)
                           for item in file.reading.findings}
         resolved_answers = {turn.key: turn for turn in context.turns}
@@ -136,6 +150,12 @@ def snapshot(db, case, user):
                     value.facts[index] = finding(fact.label, display, source)
                     if field_key == "handover_date":
                         value.events.insert(0, finding("Key handover", display, source))
+        if kind == "rental":
+            rents = {item.value: item.source for file in library.documents if fits_case(file, kind, context.description)
+                     for item in file.reading.findings if item.key == "rent_amount"}
+            if rents:
+                value.facts.insert(1, finding("Monthly rent", " / ".join(rents), next(iter(rents.values())),
+                                              state="disputed" if len(rents) > 1 else None))
         important = [item.title.lower() for item in ready.checklist if item.priority == "important" and item.status == "missing"]
         if kind in ("warranty", "rental") and important and value.next_action.target == "documents":
             title = "Collect or request the warranty records" if kind == "warranty" else "Find the missing rental records"
@@ -153,11 +173,12 @@ def snapshot(db, case, user):
 
 def prepare_case(payload: PrepareInput, user, db) -> CaseCard:
     identifier = str(uuid5(INTAKE_NAMESPACE, f"preparation:{user.id}:{payload.request_id}"))
-    request_key = fingerprint(payload.description, payload.location, payload.outcome)
+    request_key = (fingerprint(payload.description, payload.location, payload.outcome, payload.title) if payload.title
+                   else fingerprint(payload.description, payload.location, payload.outcome))
     case = db.get(Case, identifier)
     if case is None:
         matter = identify_matter(payload.description)
-        case = Case(id=identifier, owner_id=user.id, title=matter.title, category=matter.category, description=payload.description)
+        case = Case(id=identifier, owner_id=user.id, title=payload.title or matter.title, category=matter.category, description=payload.description)
         db.add(case)
         db.flush()
         db.add(CasePreparation(case_id=case.id, location=payload.location, outcome=payload.outcome, request_key=request_key))
@@ -177,6 +198,20 @@ def start(payload: PrepareInput, user: Citizen, db: Database) -> CaseCard:
     result = prepare_case(payload, user, db)
     db.commit()
     return result
+
+
+@router.post("/assistant/preparation/preview")
+def preview(payload: PrepareInput, user: Citizen):
+    matter = identify_matter(payload.description)
+    reported = clauses([Source(id="intake-preview", kind="case", title="Your description", quote=payload.description)])
+    if matter.key == "warranty":
+        facts, _, _, _ = warranty_details(payload.description, reported)
+    elif matter.key == "rental":
+        facts, _, _, _ = rental_details(payload.description, reported, [], [], [])
+    else:
+        facts = []
+    return {"title": matter.title, "category": matter.category, "subtype": matter.subtype,
+            "facts": [{"label": item.label, "value": item.value} for item in facts if item.state != "unknown"]}
 
 
 @router.get("/assistant/preparation")

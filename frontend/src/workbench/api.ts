@@ -78,6 +78,8 @@ export const work = {
   choices: (id: string, signal?: AbortSignal) => request<ShareChoices>(cases(id) + '/sharing/choices', 'GET', undefined, signal),
   documentGrant: (id: string, invitation: string, document_ids: string[]) =>
     request<{ document_ids: string[] }>(cases(id) + '/sharing/' + invitation + '/documents', 'PUT', { document_ids }),
+  permissions: (id: string, invitation: string, flags: Record<string, boolean>) =>
+    request<Partial<ShareSelection>>(cases(id) + '/sharing/' + invitation + '/permissions', 'PUT', flags),
   inbox: (signal?: AbortSignal) => request<Invitation[]>('/sharing/inbox', 'GET', undefined, signal),
   decision: (token: string, decision: 'accept' | 'decline') => request<Invitation>('/sharing/decision', 'POST', { token, decision }),
   inboxDecision: (id: string, decision: 'accept' | 'decline') => request<{ id: string; status: string }>('/sharing/inbox/' + id + '/decision', 'POST', { decision }),
@@ -87,7 +89,7 @@ export const work = {
     request<Message[]>(thread(id, invite) + '/messages', 'GET', undefined, signal),
   send: (id: string, invite: string, body: string, document_id: string | null = null) => request<Message>(thread(id, invite) + '/messages', 'POST', { body, document_id }),
   shared: (id: string, invite: string, signal?: AbortSignal) => request<SharedContent>(thread(id, invite) + '/shared', 'GET', undefined, signal),
-  read: (id: string, invite: string) => request<{ unread: number }>(thread(id, invite) + '/read', 'PUT'),
+  read: (id: string, invite: string, messageId?: string) => request<{ unread: number }>(thread(id, invite) + '/read' + (messageId ? '?through=' + messageId : ''), 'PUT'),
   observations: (id: string, invite: string, signal?: AbortSignal) => request<Observation[]>(thread(id, invite) + '/observations', 'GET', undefined, signal),
   observe: (id: string, invite: string, body: string, correction: boolean) => request<Observation>(thread(id, invite) + '/observations', 'POST', { body, correction }),
   correction: (id: string, invite: string, item: string, decision: 'accept' | 'decline') => request<Observation>(thread(id, invite) + '/observations/' + item, 'PUT', { decision }),

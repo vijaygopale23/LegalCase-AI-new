@@ -164,7 +164,7 @@ def investigations(db, case, settings) -> tuple[Investigation, set[str]]:
     atoms = []
     for origin in origins:
         source_id = origin.source.id
-        key = fingerprint(6, origin.entity, origin.subject, origin.party, origin.record, origin.reference, origin.hint, origin.reading_needs_review,
+        key = fingerprint(7, origin.entity, origin.subject, origin.party, origin.record, origin.reference, origin.hint, origin.reading_needs_review,
                           origin.source.model_dump(mode="json"), [field.model_dump(mode="json") for field in origin.fields])
         cached = scans.get(source_id)
         if cached and cached.revision == key:

@@ -164,6 +164,27 @@ def build_content(context, key, supplied, ids, included, prepared_at=None, annex
         content = list(zip(template.sections, values, strict=True))
     elif key == "report":
         content = report_sections(context, included)
+    elif key == "complaint_email":
+        labels = {"Purchase amount", "Reported warranty", "Purchase"}
+        facts_from_case = [f"{item.label}: {item.value}" for item in (*context.overview.facts, *context.overview.events)
+                           if item.label in labels and item.state in ("reported", "document_record")]
+        account = "\n".join((context.overview.summary, *facts_from_case))
+        subject = "Warranty complaint about " + context.overview.title
+        message = (f"Subject: {subject}\nTo: {field('recipient')}\n\nDear customer support team,\n\n" + account +
+                   f"\n\nI ask that you address the following: {relief}\n\nPlease reply in writing and explain the warranty term and records supporting your decision." +
+                   f"\n\nRegards,\n{field('sender')}\n{field('contact')}")
+        if fields.get("language") in ("hi", "mr"):
+            if fields["language"] == "hi":
+                localized_relief = {"Replacement": "प्रतिस्थापन", "Refund": "धनवापसी", "Repair": "मरम्मत"}.get(relief, relief)
+                message = (f"विषय: वारंटी सेवा के बारे में शिकायत\nप्रति: {field('recipient')}\n\nप्रिय ग्राहक सेवा टीम,\n\n"
+                           f"मेरी वारंटी शिकायत का विवरण नीचे है। कृपया बिल और सेवा रिकॉर्ड की जाँच करें।\nमामले का विवरण मूल भाषा में दिया गया है।\n{account}\n\n"
+                           f"मेरा अनुरोध: {localized_relief}\nकृपया निर्णय और लागू वारंटी शर्त लिखित रूप में भेजें।\n\nधन्यवाद,\n{field('sender')}\n{field('contact')}")
+            else:
+                localized_relief = {"Replacement": "बदली", "Refund": "परतावा", "Repair": "दुरुस्ती"}.get(relief, relief)
+                message = (f"विषय: वॉरंटी सेवेसंबंधी तक्रार\nप्रति: {field('recipient')}\n\nप्रिय ग्राहक सेवा पथक,\n\n"
+                           f"माझ्या वॉरंटी तक्रारीचा तपशील खाली दिला आहे. कृपया बिल आणि सेवा नोंदी तपासा.\nप्रकरणाचा तपशील मूळ भाषेत दिला आहे.\n{account}\n\n"
+                           f"माझी विनंती: {localized_relief}\nकृपया निर्णय आणि लागू वॉरंटीची अट लेखी पाठवा.\n\nधन्यवाद,\n{field('sender')}\n{field('contact')}")
+        content = [("Email", message), ("Supporting records", listing)]
     elif key in ("index", "annexures", "chronology", "rental_review", "affidavit"):
         values = {"Supporting records": listing, "Chronology": chronology(context, annexures),
                   "Final packet pagination": "[Enter continuous page references after assembling the final packet.]",

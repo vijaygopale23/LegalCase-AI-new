@@ -1,4 +1,5 @@
 from decimal import Decimal
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
@@ -20,6 +21,7 @@ router = APIRouter(prefix="/cases/{case_id}/resolution", tags=["Citizen resoluti
 
 class RemedyInput(Input):
     remedy: str = Field(min_length=1, max_length=40)
+    alternatives: list[Annotated[str, Field(min_length=1, max_length=40)]] | None = Field(default=None, max_length=8)
     amount: Decimal | None = Field(default=None, gt=0, le=10_000_000_000, decimal_places=2)
     justification: str = Field(default="", max_length=1600)
 
@@ -67,11 +69,16 @@ def set_remedy(case_id: UUID, payload: RemedyInput, user: Citizen, db: Database,
     selected = next((item for item in prior.options if item.key == payload.remedy), None)
     if not selected:
         raise HTTPException(422, "Choose a remedy available in this case.")
+    alternatives = (payload.alternatives if payload.alternatives is not None else
+                    [key for key in prior.preference.alternatives if key != payload.remedy])
+    available = {option.key for option in prior.options} - {payload.remedy}
+    if len(alternatives) != len(set(alternatives)) or any(key not in available for key in alternatives):
+        raise HTTPException(422, "Choose distinct alternative remedies available in this case.")
     if payload.amount is not None and (not selected.monetary or not payload.justification.strip()):
         raise HTTPException(422, "A monetary request needs an eligible remedy and a written explanation of the amount.")
     if payload.amount is None and payload.justification.strip():
         raise HTTPException(422, "Enter the claimed amount or remove its explanation.")
-    save_preference(db, case.id, remedy=payload.remedy,
+    save_preference(db, case.id, remedy=payload.remedy, alternatives=alternatives,
                     amount=format(payload.amount, "f") if payload.amount is not None else "",
                     justification=payload.justification)
     case.updated_at = utc_now()

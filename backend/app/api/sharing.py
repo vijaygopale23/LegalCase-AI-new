@@ -10,8 +10,10 @@ from sqlalchemy import delete, select
 
 from ..access import begin_write, find_case, verified_advocate
 from ..db import utc_now
-from ..models import AidConversation, AidExchange, Case, CaseMembership, CitizenArtifact, ConnectionRequest, Document, EvidenceRequest, Invitation, Message, MessageAttachment, Role, ThreadRead, User
+from ..intelligence.provider import fingerprint
+from ..models import AidConversation, AidExchange, Case, CaseMembership, CitizenArtifact, ConnectionRequest, Document, EvidenceRequest, Invitation, Message, MessageAttachment, ProfessionalProfile, Role, ThreadRead, User
 from ..models.workspace import InvitationScope, MessageThread, PrivateCaseNote, RequestThread, ShareAccess, WorkbenchCache
+from ..models.connections import ConversationSubmission, EvidenceChecklist
 from ..schemas import Input
 from ..security import Database, audit
 from .cases import CaseUser
@@ -20,8 +22,7 @@ router = APIRouter(tags=["Collaboration"])
 BriefText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)]
 
 
-class ShareInput(Input):
-    email: EmailStr
+class SharingSelection(Input):
     hours: int = Field(default=48, ge=1, le=168)
     description: bool = False
     interview: bool = False
@@ -41,6 +42,14 @@ class ShareInput(Input):
     exchange_ids: list[UUID] = Field(default_factory=list, max_length=20)
 
 
+class ShareInput(SharingSelection):
+    email: EmailStr
+
+
+class DirectoryInvitation(SharingSelection):
+    consent: Literal[True]
+
+
 class InvitationDecision(Input):
     token: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{43}$")]
     decision: Literal["accept", "decline"]
@@ -52,6 +61,7 @@ class TextInput(Input):
 
 class MessageInput(TextInput):
     document_id: UUID | None = None
+    client_id: UUID | None = None
 
 
 class NoteInput(Input):
@@ -71,13 +81,16 @@ def require_citizen(user: User) -> None:
 def invitation_view(db: Database, row: Invitation, case: Case) -> dict:
     scope = db.get(InvitationScope, row.id)
     connection = db.get(ConnectionRequest, row.id)
+    recipient = db.get(User, connection.recipient_id) if connection else None
     selected = {key: value for key, value in (scope.selection if scope else {}).items() if key != "conversation_excerpt"}
     return {
         "id": row.id, "case_id": case.id, "case_title": case.title,
-        "email": row.invitee_email, "status": "expired" if row.status == "pending" and row.expires_at <= utc_now() else row.status,
+        "email": "" if selected.get("academic_request") else row.invitee_email,
+        "status": "expired" if row.status == "pending" and row.expires_at <= utc_now() else row.status,
         "expires_at": row.expires_at, "selection": selected, "created_at": row.created_at,
         "category": case.category, "purpose": connection.purpose if connection else "",
         "introduction": connection.introduction if connection else "", "identity": connection.identity if connection else "",
+        "advocate_name": recipient.name if recipient else "", "advocate_id": recipient.id if recipient else None,
         "in_app": connection is not None,
     }
 
@@ -96,6 +109,18 @@ def create_invitation(case_id: UUID, payload: ShareInput, user: CaseUser, db: Da
     begin_write(db)
     case = find_case(case_id, user, db, write=True)
     email = str(payload.email).lower()
+    recipient = db.scalar(select(User).where(User.email == email)) if payload.consent is not None else None
+    return build_invitation(db, case, user, payload, email, recipient)
+
+
+def receiving_requests(db, user):
+    if not user or not verified_advocate(user):
+        return False
+    professional = db.get(ProfessionalProfile, user.id)
+    return not professional or (professional.accepts_requests and not professional.suspended)
+
+
+def build_invitation(db, case, user, payload, email, recipient):
     if email == user.email:
         raise HTTPException(422, "Enter the advocate’s email address.")
     modern = payload.consent is not None
@@ -103,9 +128,8 @@ def create_invitation(case_id: UUID, payload: ShareInput, user: CaseUser, db: Da
         raise HTTPException(422, "Confirm which information this request will share.")
     if modern and not payload.purpose.strip():
         raise HTTPException(422, "Add the purpose of the consultation.")
-    recipient = db.scalar(select(User).where(User.email == email)) if modern else None
-    if modern and not (recipient and verified_advocate(recipient)):
-        raise HTTPException(422, "Use the registered email of a verified advocate.")
+    if modern and not receiving_requests(db, recipient):
+        raise HTTPException(422, "Use the registered email of a verified advocate accepting requests.")
     if not modern and (payload.artifact_ids or payload.conversation_id or payload.exchange_ids or payload.resolution):
         raise HTTPException(422, "Confirm sharing permissions before sharing case material.")
     rows = db.scalars(select(Invitation).where(
@@ -146,6 +170,8 @@ def create_invitation(case_id: UUID, payload: ShareInput, user: CaseUser, db: Da
     }
     if modern:
         selection |= {"scoped_output": True}
+        if isinstance(payload, DirectoryInvitation):
+            selection["academic_request"] = True
         db.add(ConnectionRequest(invitation_id=row.id, recipient_id=recipient.id, title=case.title, category=case.category,
                                   identity=user.name if payload.share_identity else "", purpose=payload.purpose.strip(), introduction=payload.introduction.strip()))
     db.add(InvitationScope(invitation_id=row.id, selection=selection))
@@ -168,7 +194,11 @@ def inbox(user: CaseUser, db: Database):
         if grant and grant.invitation_id == row.id and verified_advocate(user) and (
             not connection or connection.recipient_id == user.id
         ):
-            result.append(invitation_view(db, row, case))
+            from .connections import unread_messages
+
+            entry = invitation_view(db, row, case)
+            entry["unread"] = unread_messages(db, row.id, user.id) if entry["selection"].get("messages") else 0
+            result.append(entry)
         elif row.status == "pending" and row.expires_at > utc_now() and connection and connection.recipient_id == user.id and verified_advocate(user):
             scope = db.get(InvitationScope, row.id)
             selection = {key: value for key, value in scope.selection.items() if key not in ("conversation_excerpt", "document_ids", "artifact_ids")}
@@ -203,6 +233,8 @@ def decide(db, user, row, decision):
         raise HTTPException(409, "This invitation is no longer active.")
     case = db.get(Case, row.case_id)
     if decision == "accept":
+        if not receiving_requests(db, user):
+            raise HTTPException(409, "Enable availability before accepting a connection request.")
         key = (case.id, user.id)
         if db.get(ShareAccess, key):
             raise HTTPException(409, "This case is already shared with you.")
@@ -243,12 +275,16 @@ def revoke_invitation(case_id: UUID, invitation_id: UUID, user: CaseUser, db: Da
         raise HTTPException(404, "Invitation not found.")
     if row.status not in ("pending", "accepted"):
         raise HTTPException(409, "This invitation has already ended.")
+    end_invitation(db, case, row, user, "cancelled" if row.status == "pending" and db.get(ConnectionRequest, row.id) else "revoked")
+
+
+def end_invitation(db, case, row, user, status):
     grant = db.scalar(select(ShareAccess).where(ShareAccess.invitation_id == row.id))
     if grant:
         db.execute(delete(CaseMembership).where(CaseMembership.case_id == case.id, CaseMembership.user_id == grant.advocate_id))
         db.execute(delete(WorkbenchCache).where(WorkbenchCache.case_id == case.id, WorkbenchCache.reader_id == grant.advocate_id))
         db.delete(grant)
-    row.status = "cancelled" if row.status == "pending" and db.get(ConnectionRequest, row.id) else "revoked"
+    row.status = status
     audit(db, user.id, "invitation." + row.status, "invitation", row.id)
     db.commit()
 
@@ -257,6 +293,8 @@ def thread_for(db: Database, case_id: UUID, invitation_id: UUID, user: User, act
     case = find_case(case_id, user, db)
     grant = db.scalar(select(ShareAccess).where(ShareAccess.case_id == case.id, ShareAccess.invitation_id == str(invitation_id)))
     if not grant or user.id not in (case.owner_id, grant.advocate_id):
+        raise HTTPException(404, "Active collaboration not found.")
+    if user.id == case.owner_id and not verified_advocate(db.get(User, grant.advocate_id)):
         raise HTTPException(404, "Active collaboration not found.")
     invitation = db.get(Invitation, grant.invitation_id)
     if not invitation or invitation.status != "accepted" or (
@@ -306,6 +344,12 @@ def post_message(case_id: UUID, invitation_id: UUID, payload: MessageInput, user
     begin_write(db)
     case, _, scope = thread_for(db, case_id, invitation_id, user, "messages")
     document = str(payload.document_id) if payload.document_id else None
+    basis = fingerprint(payload.body, document)
+    previous = prior_message(db, invitation_id, user, payload.client_id, basis)
+    if previous:
+        attachment = db.get(MessageAttachment, previous.id)
+        visible = attachment and (user.id == case.owner_id or attachment.document_id in scope.selection.get("document_ids", []))
+        return message_view(previous, attachment.document_id if visible else None)
     if document:
         selected = set(scope.selection.get("document_ids", []))
         file = db.get(Document, document)
@@ -313,15 +357,34 @@ def post_message(case_id: UUID, invitation_id: UUID, payload: MessageInput, user
             raise HTTPException(422, "Choose an accessible document from this case.")
         if user.id == case.owner_id:
             scope.selection = scope.selection | {"document_ids": sorted(selected | {document})}
-    row = Message(case_id=case.id, sender_id=user.id, body=payload.body)
+    row = insert_message(db, case, invitation_id, user, payload.body, payload.client_id, basis)
+    if document:
+        db.add(MessageAttachment(message_id=row.id, document_id=document))
+    db.commit()
+    return message_view(row, document)
+
+
+def prior_message(db, invitation_id, user, client_id, basis):
+    if client_id:
+        record = db.scalar(select(ConversationSubmission).where(ConversationSubmission.invitation_id == str(invitation_id),
+            ConversationSubmission.sender_id == user.id, ConversationSubmission.client_id == str(client_id)))
+        if record:
+            if record.fingerprint != basis:
+                raise HTTPException(409, "This submission identifier belongs to an earlier message.")
+            return db.get(Message, record.message_id)
+    return None
+
+
+def insert_message(db, case, invitation_id, user, body, client_id, basis):
+    row = Message(case_id=case.id, sender_id=user.id, body=body)
     db.add(row)
     db.flush()
     db.add(MessageThread(message_id=row.id, invitation_id=str(invitation_id)))
-    if document:
-        db.add(MessageAttachment(message_id=row.id, document_id=document))
+    if client_id:
+        db.add(ConversationSubmission(message_id=row.id, invitation_id=str(invitation_id), sender_id=user.id,
+                                      client_id=str(client_id), fingerprint=basis))
     audit(db, user.id, "message.posted", "message", row.id)
-    db.commit()
-    return message_view(row, document)
+    return row
 
 
 def request_view(row: EvidenceRequest, detail: RequestThread) -> dict:
@@ -332,8 +395,9 @@ def request_view(row: EvidenceRequest, detail: RequestThread) -> dict:
 @router.get("/cases/{case_id}/threads/{invitation_id}/requests")
 def evidence_requests(case_id: UUID, invitation_id: UUID, user: CaseUser, db: Database):
     case, _, scope = thread_for(db, case_id, invitation_id, user, "evidence_requests")
-    rows = db.execute(select(EvidenceRequest, RequestThread).join(RequestThread).where(
+    rows = db.execute(select(EvidenceRequest, RequestThread).join(RequestThread).outerjoin(EvidenceChecklist).where(
         RequestThread.invitation_id == str(invitation_id), EvidenceRequest.case_id == str(case_id),
+        EvidenceChecklist.request_id.is_(None),
     ).order_by(EvidenceRequest.created_at.desc()))
     return [request_view(row, detail) | {"document_id": detail.document_id if user.id == case.owner_id or
              detail.document_id in scope.selection.get("document_ids", []) else None} for row, detail in rows]
@@ -362,7 +426,7 @@ def respond(case_id: UUID, invitation_id: UUID, request_id: UUID, payload: Reque
     case, _, scope = thread_for(db, case_id, invitation_id, user, "evidence_requests")
     row = db.get(EvidenceRequest, str(request_id))
     detail = db.get(RequestThread, str(request_id))
-    if not row or not detail or row.case_id != case.id or detail.invitation_id != str(invitation_id):
+    if not row or not detail or db.get(EvidenceChecklist, str(request_id)) or row.case_id != case.id or detail.invitation_id != str(invitation_id):
         raise HTTPException(404, "Evidence request not found.")
     if row.status != "open":
         raise HTTPException(409, "A response has already been recorded.")

@@ -9,9 +9,9 @@ from .models import Case, CaseMembership, Invitation, Role, User, VerificationSt
 from .models.workspace import InvitationScope, ShareAccess
 
 
-def verified_advocate(user: User) -> bool:
+def verified_advocate(user: User | None) -> bool:
     return bool(
-        user.role == Role.ADVOCATE and user.advocate_profile
+        user and user.role == Role.ADVOCATE and user.advocate_profile
         and user.advocate_profile.verification_status == VerificationStatus.VERIFIED
     )
 

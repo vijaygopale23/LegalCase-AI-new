@@ -9,6 +9,7 @@ class ResolutionPreference(Base):
 
     case_id: Mapped[str] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"), primary_key=True)
     remedy: Mapped[str] = mapped_column(String(40), default="")
+    alternatives: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
     amount: Mapped[str] = mapped_column(String(24), default="")
     justification: Mapped[str] = mapped_column(Text, default="")
     outcome: Mapped[str] = mapped_column(String(40), default="unresolved")

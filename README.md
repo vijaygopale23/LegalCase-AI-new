@@ -126,7 +126,7 @@ The downloader ingests registered official HTML and PDF sources. Each passage re
 .\.venv\Scripts\python.exe -m scripts.ingest_legal --download --embeddings `
   --only consumer-act --only consumer-jurisdiction --only consumer-fees --only consumer-filing `
   --only nch --only consumer-unit --only mh-rent --only contract-court --only nalsa --only emergency `
-  --only mh-consumer-preparation --only financial-fraud --only sci-maruti --only sci-yash-raj --only consumer-1986
+  --only mh-consumer-preparation --only financial-fraud --only sci-maruti --only sci-yash-raj --only consumer-1986 --only bnss
 ```
 
 Add `--refresh` to retrieve fresh copies. The command keeps previously validated passages if a source fails to refresh and returns exit code 2 for partial ingestion.
@@ -165,11 +165,49 @@ The consumer complaint specimen uses the Act and e-Jagriti’s filing guide. The
 - **Evidence and questions.** Category requirements include evidence records, incomplete extraction, unreconciled conflicts and statements awaiting review. P(q) = 0.35R + 0.30G + 0.15U + 0.20C. R is the schema relevance score for the question. G is the evidence or information importance, with available facts scored zero. U is a question-specific time-sensitivity score when the account mentions a deadline or imminent procedural event. C is one for a question connected to an unresolved contradiction and zero otherwise. Values are bounded to [0,1]. Immediate danger overrides the ranking, and previously answered questions are excluded. These are initial experimental parameters. Override them with QUESTION_WEIGHTS as four comma-separated values totalling 1.
 - **Collaboration.** The server stores a SHA-256 digest of an unpredictable invitation token, the intended verified account, expiry, and scope. The token route still supports older private invitation links. New inbox requests use the signed-in recipient account. Each accepted invitation has its own conversation, evidence requests, unread state and shared observations. Evidence and timeline views derive from authorized inputs. Full Resolution and reviewed draft previews are withheld until the relevant scope and current saved basis are available. Downloaded or copied material remains outside app control.
 - **Drafting.** Both portals save editable, versioned drafts grounded in case records and available official source references. Approval creates an auditable revision. PDF and DOCX downloads require the current saved revision to be approved. ReportLab uses an available Unicode font for PDF. DRAFT_FONT_PATH can point to a TrueType font that includes the rupee symbol. If Windows blocks lxml, exports use the standard OOXML document parts. The app performs no external sending or filing.
-- **Advocate Legal Research.** Start independent, authorized case, or judgment research in one conversation. Follow-ups use a bounded history within the same case scope. The current public index covers selected Indian consumer, Maharashtra rental and contract issues and the registered judgments. All research chat synthesis runs locally. Use source inspection to see the passage and version. Save a selected finding to Investigation or transfer an answer to an editable research memorandum.
+- **Advocate Legal Research.** Start independent, authorized case, or judgment research in one conversation. Follow-ups use bounded history within the same case scope. Research can distinguish supported consumer subsections, calculate the original monetary band from the verified rules when consideration is known, and discuss technical evidence and opposing positions. Select supporting sources to see original passages and versions. Save a finding to Investigation or transfer an answer to an editable memorandum or drafting template.
+- **Citizen Legal Aid.** Follow up on a dispute, keep independently reported documents separate from missing company records, and prepare working correspondence from reported facts. Switch topics or request a reply in English, Hindi, Marathi or Hinglish where supported. Select facts for a reviewed case conversion. This workflow keeps case information private and uses local guidance by default. Gemini can organize verified guidance for exact preapproved fictional prompts when every submitted message has explicit confirmation and the environment allows it.
+- **Criminal procedure coverage.** The registered corpus contains selected BNSS passages on FIR and non-cognizable complaint records, and the transition for specified proceedings already pending at commencement. The application leaves historical CrPC recording provisions and other criminal procedure questions for source verification.
 - **Advocate Drafting Studio.** Use the same workspace independently or from Reports & Drafts. The registry contains notices, correspondence, consumer complaint and grievance specimens, an affidavit specimen, professional reports and supporting schedules. The Commission complaint uses verified content and guidance where available. It is a review-required document and uses the default A4 layout. Use the official portal for the applicable prescribed form. [Consumer complaint filing guide](https://e-jagriti.gov.in/help-docs) · [National Commission proforma](https://e-jagriti.gov.in/help-docs/cc)
 - **Studio persistence and exports.** SQLite schema 12 adds private research and Studio metadata while retaining saved draft revisions. Save user edits, review changed generated sections, selectively regenerate, and approve a saved revision before standard download. The Studio also supports labelled working drafts. Annexure references come from selected, authorized records. Shared documents remain subject to invitation scope and export validation. The PDF font can be configured with `DRAFT_FONT_PATH`. Check the rendered output for script-specific glyph and layout support.
 
+## Citizen portal
+
+Start at the Dashboard to see your next recommended action, open an active case, or create a case in four steps. New Case saves intake text in the signed-in browser session. You can review the suggested title and extracted details before creating the record. My Cases supports search, category and archive filters, and sorting.
+
+Each case has seven sections. Overview summarizes the case and next action. Preparation asks one question at a time and groups the document checklist by readiness. Documents opens the original PDF or image and shows the exact PDF pages, DOCX paragraphs, or TXT lines used in the reading. Evidence compares records, distinguishes uncertain dates from dated events, and links to original passages.
+
+Resolution saves a primary remedy and alternatives, lists the practical actions and applicable filing information, and records what actually happened. Drafts & Report uses case details and the profile name, asks before adding profile contact information, and requires approval of the saved revision for PDF and DOCX export. Case Updates separates meaningful changes from the scoped conversation and sharing controls.
+
+Use Find an Advocate to invite a verified advocate by email and Messages to open existing conversations and evidence requests. Settings manages profile details, the Legal Aid conversation language, a device-level larger-text preference, password, and active sessions. SQLite schema 14 adds alternative remedies through the normal startup migration.
+
+## Advocate portal
+
+The dashboard shows a work queue, current case load, and recent authorized evidence and drafting activity. My Cases supports search, scope and category filters, sorting, and case-owner archive and reopen controls. New Case supports an independent dispute, a document-first investigation, or an existing citizen connection.
+
+Overview presents the executive assessment or judicial disposition. Documents pairs the record library, original preview, and structured reading. Evidence Analysis groups claims, discrepancies, timeline events, reviews, and the issue-oriented Argument–Evidence Matrix. Investigation applies verified legal material to the current record and records uncertainties about forum, applicability, and timing.
+
+The Mind Map draws source-linked NetworkX relationships in a radial React Flow canvas. Expand a branch to inspect findings and use the detail panel or list to trace evidence and record a professional review. PNG export validates the current graph and scope. Reports & Drafts uses the existing Studio service, including optional investigation report sections, approved exports, and stale-draft checks. Case Updates opens on intelligence changes. Messages opens the existing invitation-scoped conversations.
+
 ## Reproduce the final verification
+
+### Redevelopment Phase 6
+
+The fictional directory is off by default and unavailable in production. To run it with an isolated local database, set `APP_ENV=development`, `ACADEMIC_DISCOVERY=true`, `DATABASE_PATH=data/academic-demo/legalcase.sqlite3` and `PRIVATE_STORAGE_PATH=data/academic-demo/private`. With those settings applied to the Python backend, run `python -m scripts.seed_discovery_demo`. Sign in as `academic-citizen@example.com` or `academic-sana-kulkarni@example.com` with `LCAI-Academic-2026!`. Use separate browser profiles to sign in to both roles. These accounts and qualifications are fictional fixtures.
+
+Choose **Find an Advocate** from a citizen case, review the sharing selection, and send a request. In the advocate portal, accept it in **Client Requests** and open **Messages**. A private message attachment becomes case evidence only after the citizen adds it explicitly. Run `python -m evaluation.advocate_matching` for the labelled comparison. [Advocate matching verification](evaluation/ADVOCATE-MATCHING.md) · [Collaboration verification](evaluation/COLLABORATION.md)
+
+### Redevelopment Phase 5
+
+Advocates can prepare an independent or case-linked draft from instructions, search the template catalogue, review extracted fields, select supporting records and edit individual sections. The consumer complaint review separates consideration from requested relief and uses the registered sources for conditional forum and limitation information. The unsigned working PDF packet includes a running index of the generated components. Original supporting records are selected separately. Citizen complaint emails offer English and localized Hindi and Marathi wording, with the reported case facts and requested outcome kept in their original language.
+
+Run `python -m evaluation.fixtures` followed by `python -m evaluation.drafting` with the repository’s Python environment. The evaluator creates synthetic accounts and cases under `data/final-qa/drafting-phase5/`, and uses the registered Yash Raj Films PDF from `data/legal-sources/`. See [Drafting Studio verification](evaluation/DRAFTING-STUDIO.md) and the [template audit](evaluation/TEMPLATE-AUDIT.md).
+
+### Redevelopment Phase 1
+
+The evidence engine uses exact source passages with stable claim IDs. Explicit currency is normalized before amounts are compared. Amount purpose, transaction reference, event, date precision, and observation scope determine comparability. Warranty duration and product identifiers are separate fields. Case-specific Legal Research retrieves approved public topics, connects relevant authorized evidence, and reports requested provisions it cannot verify. Legal Aid uses bounded conversation context. Gemini remains limited to the existing confirmed fictional workflows.
+
+The document checklist distinguishes available, missing, partial, and review-required readings. Case Updates includes changes to the applicability of uploaded warranty terms and related evidence. The engine keeps existing records and reviews and recomputes the affected derived results after changes. View the [Phase 1 verification](evaluation/REDEVELOPMENT.md) for baseline comparisons, tested cases, and coverage limits.
 
 From the project root on Windows, run the following with the existing environment and verified public corpus. The first command writes fictional inputs to the ignored `data/final-qa/fixtures` directory. The second writes a summary, per-query rankings, raw measurements and a chart to `evaluation/`. The evaluation uses the local production retrieval and evidence code. It makes no provider calls.
 
@@ -181,7 +219,17 @@ From the project root on Windows, run the following with the existing environmen
 
 See [verification results](evaluation/VERIFICATION.md) for browser and export coverage, and [research results](evaluation/RESULTS.md) for measured outcomes and limits. The public-law index can run BM25 alone when embeddings are absent and uses exact NumPy cosine search when FAISS is unavailable. Reported timings depend on the workstation and corpus version.
 
+Run `python -m evaluation.chatbots` to check actual responses in fictional conversations. The evaluation writes prompt-level checks, citations and timings to `data/final-qa/ai-phase4/chatbot-evaluation.json`. See [Phase 4 chatbot results](evaluation/AI-CHATBOTS.md).
+
 Settings stores profile and language preferences on the account. Login email updates require the current password and rotate sessions. A change to an advocate's identifying registration details triggers manual reverification and pauses access to shared cases while approval is pending. Account profile photos are private.
+
+### Redevelopment Phase 2
+
+See the [Citizen Portal verification](evaluation/CITIZEN-PORTAL.md) for the browser matrix, viewport and accessibility spot checks, export files, migration results, and the production bundle comparison. Browser evidence and synthetic accounts are stored separately under the ignored `data/final-qa/citizen-phase2/` directory.
+
+### Redevelopment Phase 3
+
+See the [Advocate Portal verification](evaluation/ADVOCATE-PORTAL.md) for the graph architecture, browser scenarios, coverage limits, and artifacts. The ignored `data/final-qa/advocate-phase3/` directory contains the synthetic browser evidence and exports.
 
 ## Scope
 

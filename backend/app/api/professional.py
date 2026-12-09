@@ -46,6 +46,7 @@ class Intake(CaseDetails):
     request_id: UUID
     mode: Literal["dispute", "documents"]
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=10000)] = ""
+    title: ShortText = ""
 
 
 class Review(Input):
@@ -134,7 +135,10 @@ def create(payload: Intake, user: Advocate, db: Database):
         raise HTTPException(422, "Provide a short description of the dispute.")
     begin_write(db)
     key = str(uuid5(INTAKE_NAMESPACE, f"advocate-intake:{user.id}:{payload.request_id}"))
-    basis = fingerprint(payload.model_dump(mode="json", exclude={"request_id"}))
+    fields = payload.model_dump(mode="json", exclude={"request_id"})
+    if not payload.title:
+        fields.pop("title")
+    basis = fingerprint(fields)
     case = db.get(Case, key)
     if case:
         recorded = db.get(ProfessionalIntake, key)
@@ -142,7 +146,7 @@ def create(payload: Intake, user: Advocate, db: Database):
             raise HTTPException(409, "This intake belongs to a different set of case details.")
     else:
         matter = identify_matter(payload.description)
-        title = matter.title if payload.description else "Document review"
+        title = payload.title or (matter.title if payload.description else "Document review")
         case = Case(id=key, owner_id=user.id, title=title, category=matter.category, description=payload.description)
         db.add(case)
         db.flush()
@@ -152,6 +156,12 @@ def create(payload: Intake, user: Advocate, db: Database):
     value = case_view(case, user, db)
     db.commit()
     return value
+
+
+@router.post("/advocate/cases/preview")
+def preview(payload: Intake, user: Advocate):
+    matter = identify_matter(payload.description)
+    return {"title": matter.title if payload.description else "", "category": matter.category, "subtype": matter.subtype}
 
 
 @router.get("/cases/{case_id}/professional")
@@ -164,17 +174,17 @@ def read(case_id: UUID, user: Advocate, db: Database, request: Request) -> Works
 
 
 @router.get("/cases/{case_id}/professional/investigation")
-def investigation(case_id: UUID, user: Advocate, db: Database, request: Request) -> Inquiry:
+def investigation(case_id: UUID, user: Advocate, db: Database, request: Request, graph: bool = True) -> Inquiry:
     begin_write(db)
     case = find_case(case_id, user, db)
-    value = load_inquiry(db, case, user, request.app.state)
+    value = load_inquiry(db, case, user, request.app.state, include_graph=graph)
     db.commit()
     return value
 
 
 @router.put("/cases/{case_id}/professional/investigation/reviews/{finding_id}")
 def investigation_review(case_id: UUID, finding_id: str, payload: InvestigationReview,
-                         user: Advocate, db: Database, request: Request) -> Inquiry:
+                         user: Advocate, db: Database, request: Request, graph: bool = True) -> Inquiry:
     if (payload.state == "corrected") != bool(payload.correction):
         raise HTTPException(422, "Provide a correction only when correcting the finding.")
     begin_write(db)
@@ -206,7 +216,7 @@ def investigation_review(case_id: UUID, finding_id: str, payload: InvestigationR
         db.add(ProfessionalReview(case_id=case.id, reader_id=user.id, finding_id=finding_id, state=state))
     db.flush()
     audit(db, user.id, "professional.investigation_reviewed", "case", case.id)
-    value = load_inquiry(db, case, user, request.app.state)
+    value = load_inquiry(db, case, user, request.app.state, include_graph=graph)
     db.commit()
     return value
 
@@ -280,21 +290,48 @@ def index(user: Advocate, db: Database, request: Request):
     rows = db.scalars(accessible_cases(user).order_by(Case.updated_at.desc(), Case.id).limit(100)).all()
     entries = []
     recent = []
+    scoped_cases = set()
     for case in rows:
+        access = access_for(db, case, user)
         value = workspace(db, case, user, request.app.state)
         record = case_view(case, user, db)
+        cached = db.get(ProfessionalInvestigation, (case.id, user.id))
+        scoped = (cached and access.evidence and cached.scope == scope_for(db, case, user, access)
+                  and (access.owner or ("Document" in cached.projection and
+                       set(cached.projection["Document"]) <= {file.id for file in value.files})))
+        if scoped:
+            scoped_cases.add(case.id)
+        findings = cached.projection.get("Evidence finding", {}) if scoped else {}
+        comparisons = cached.projection.get("Comparison", {}) if scoped else {}
+        reviews = sum("Reconsideration requested" in item["value"] for item in findings.values())
+        money = [item for item in value.findings if item.group in ("Financial information", "Payment and financial terms")
+                 or item.label in ("Purchase amount", "Security deposit", "Monthly rent", "Invoice total", "Amount paid")]
+        affected = list(value.stale_drafts)
+        if scoped and access.owner:
+            affected.extend({"id": draft.id, "title": draft.title} for draft, basis in db.execute(
+                select(Draft, ProfessionalDraftBasis).join(ProfessionalDraftBasis).where(
+                    Draft.case_id == case.id, Draft.author_id == user.id, ProfessionalDraftBasis.revision != cached.revision)))
         entries.append({"id": case.id, "title": value.title, "category": value.category, "client": value.client,
-                        "stage": value.stage, "shared": value.shared, "updated_at": value.updated_at,
+                        "stage": value.stage, "subtype": value.subtype, "shared": value.shared, "updated_at": value.updated_at,
                         "issue": value.priorities[0] if value.priorities else "",
-                        "needs_review": any(item.review and item.review.reconsider for item in value.findings),
+                        "needs_review": bool(reviews) or any(item.review and item.review.reconsider for item in value.findings),
+                        "review_count": reviews, "discrepancy_count": len(comparisons) if scoped else None,
+                        "financial": list(dict.fromkeys(f"{item.label} · {item.value}" for item in money))[:3],
+                        "affected_drafts": affected,
                         "archived": record.status.value == "closed"})
         if value.stage != "Archived":
             recent.extend({"case_id": case.id, "case_title": value.title, "id": file.id, "name": file.name, "at": file.created_at}
                           for file in value.files)
-    pending = [item for item in inbox(user, db) if item["status"] == "pending"][:5]
+    pending = [item for item in inbox(user, db) if item["status"] == "pending"]
     from .drafts import list_drafts
 
-    drafts = list_drafts(user, db)[:5]
+    recent_drafts = list_drafts(user, db)
+    entries_by_id = {item["id"]: item for item in entries}
+    for item in recent_drafts:
+        case = entries_by_id.get(item["case_id"])
+        if not case or not item["studio"] or not item["investigation_changed"] or item["case_id"] not in scoped_cases:
+            continue
+        case["affected_drafts"].append({"id": item["id"], "title": item["title"]})
     db.commit()
     return {"cases": entries, "evidence": sorted(recent, key=lambda row: row["at"], reverse=True)[:6],
-            "requests": pending, "drafts": drafts}
+            "requests": pending[:5], "pending_count": len(pending), "drafts": recent_drafts[:5]}

@@ -111,7 +111,7 @@ class PublicIndex:
                      if item.source_key in source_keys and (not sections or item.section in sections)]
         if not self.keyword or not available:
             return SearchResult()
-        fused = self.fuse(self.lexical(query, available), self.semantic(query, available))
+        fused = self.fuse(self.lexical(query, available), self.semantic(query, available), semantic_weight=2.0)
         selected = []
         counts: Counter = Counter()
         for position in fused:
@@ -145,11 +145,11 @@ class PublicIndex:
         return [position for position in positions if scores[position] >= 0.30]
 
     @staticmethod
-    def fuse(lexical: list[int], semantic: list[int]) -> list[int]:
+    def fuse(lexical: list[int], semantic: list[int], *, semantic_weight: float = 1.0) -> list[int]:
         fused = defaultdict(float)
-        for ordering in (lexical, semantic):
+        for ordering, weight in ((lexical, 1.0), (semantic, semantic_weight)):
             for rank, position in enumerate(ordering, 1):
-                fused[position] += 1 / (60 + rank)
+                fused[position] += weight / (60 + rank)
         return sorted(fused, key=lambda index: (-fused[index], index))
 
 
@@ -186,3 +186,9 @@ class PublicRetrieval:
     def passage(self, identifier: str) -> Passage | None:
         with self.lock:
             return next((item for item in self.index.passages if item.id == identifier), None) if self.index else None
+
+    def scoped_passages(self, source_key: str, section: str) -> tuple[Passage, ...]:
+        self.prepare()
+        with self.lock:
+            return tuple(item for item in self.index.passages if item.source_key == source_key and
+                         item.section == section) if self.index else ()

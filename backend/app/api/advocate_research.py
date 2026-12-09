@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -54,7 +55,7 @@ class Memo(Input):
 
 
 def owned(db, identifier, user):
-    row = db.get(ResearchConversation, str(identifier))
+    row = db.get(ResearchConversation, str(identifier), populate_existing=True)
     if not row or row.owner_id != user.id:
         raise HTTPException(404, "Research conversation not found.")
     return row
@@ -153,13 +154,25 @@ def send(identifier: UUID, payload: Prompt, user: Advocate, db: Database, reques
     case = find_case(payload.case_id, user, db) if payload.case_id else None
     scope = case_scope(db, case, user) if case else {}
     context = load_inquiry(db, case, user, request.app.state, include_graph=False) if case else None
-    history = [turn.response for turn in visible_turns(db, row, user)[-12:]
-               if turn.case_id == case_id and turn.scope == scope]
+    history = [turn.response | {"question": turn.question} for turn in visible_turns(db, row, user)
+               if turn.case_id == case_id and turn.scope == scope][-35:]
     prior = [] if not case else [finding for finding in db.scalars(select(SavedResearch).where(
         SavedResearch.case_id == case.id, SavedResearch.reader_id == user.id,
     ).order_by(SavedResearch.created_at.desc()).limit(12)) if visible_scope(db, case.id, user, finding.scope)]
+    prior = [SimpleNamespace(result=item.result, revision=item.revision, reviews=item.reviews) for item in prior]
+    db.commit()
     response = respond(payload.question, payload.mode, history, context, request.app.state, prior)
     missing = response.pop("missing_source_keys")
+    begin_write(db)
+    row = owned(db, identifier, user)
+    if case_id and not visible_scope(db, case_id, user, scope):
+        raise HTTPException(403, "Case access changed while preparing the answer. Reselect the case before continuing.")
+    existing = db.scalar(select(ResearchTurn).where(ResearchTurn.conversation_id == row.id,
+                         ResearchTurn.request_id == str(payload.request_id)))
+    if existing:
+        if (existing.question, existing.mode, existing.case_id) != (payload.question, payload.mode, case_id):
+            raise HTTPException(409, "This request already belongs to another question.")
+        return serialized(valid_turn(db, existing.id, user))
     turn = ResearchTurn(conversation_id=row.id, request_id=str(payload.request_id), question=payload.question,
                         mode=payload.mode, case_id=case_id, response=response, scope=scope,
                         revision=context.revision if context else "")
@@ -271,7 +284,8 @@ def memorandum(payload: Memo, user: Advocate, db: Database):
     sources = turn.response["sources"]
     if sources:
         sections.append({"id": "sources", "heading": "Research sources",
-                         "text": "\n".join(f"{source['title']} · {source['section']} {source['link']}".strip() for source in sources)[:6500]})
+                         "text": "\n".join(f"{source['title']} · {source.get('provision') or source['section']} {source['link']}".strip()
+                                           for source in sources)[:6500]})
     sections.append({"id": "limitations", "heading": "Research limitations", "text": turn.response["limitations"]})
     details = {"fields": {}, "annexures": [], "sources": sources, "sections": sections,
                "generated": {item["id"]: item["text"] for item in sections}, "basis": turn.revision,

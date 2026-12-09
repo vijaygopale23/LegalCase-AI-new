@@ -61,7 +61,7 @@ def document_passages(db: Database, document_id: str) -> list[PassageView]:
 
 
 def accept_upload(settings: Settings, user: CaseUser, db: Database, case_id: UUID,
-                  name: str, kind: EvidenceKind, data: bytes) -> DocumentSummary:
+                  name: str, kind: EvidenceKind, data: bytes, link=None) -> DocumentSummary:
     try:
         mime_type, extraction = extract_file(name, data, settings.tesseract_path)
     except InvalidDocument as error:
@@ -84,6 +84,8 @@ def accept_upload(settings: Settings, user: CaseUser, db: Database, case_id: UUI
         audit(db, user.id, "document.uploaded", "document", document.id)
         invalidate_report(db, document.case_id)
         db.execute(update(Case).where(Case.id == document.case_id).values(updated_at=utc_now()))
+        if link:
+            link(document)
         with path.open("xb") as handle:
             wrote_file = True
             handle.write(data)
@@ -120,10 +122,17 @@ async def upload_document(
     kind: EvidenceKind = "other",
 ) -> DocumentSummary:
     await run_in_threadpool(find_case, case_id, user, db, write=True)
+    name, contents = await read_upload(request, name)
+    return await run_in_threadpool(accept_upload, request.app.state.settings, user, db, case_id, name, kind, contents)
+
+
+async def read_upload(request: Request, name: str, maximum: int | None = None):
     name = name.strip()
     if not name or name != PurePath(name).name or "/" in name or "\\" in name or any(ord(char) < 32 for char in name):
         raise HTTPException(422, "Use a plain filename without path separators.")
     limit = request.app.state.settings.max_upload_bytes
+    if maximum is not None:
+        limit = min(limit, maximum)
     declared_size = request.headers.get("content-length")
     if declared_size and declared_size.isdecimal() and int(declared_size) > limit:
         raise HTTPException(413, "This document exceeds the upload size limit.")
@@ -134,7 +143,7 @@ async def upload_document(
         data.extend(block)
     if not data:
         raise HTTPException(422, "The uploaded file is empty.")
-    return await run_in_threadpool(accept_upload, request.app.state.settings, user, db, case_id, name, kind, bytes(data))
+    return name, bytes(data)
 
 
 @router.get("/{document_id}")

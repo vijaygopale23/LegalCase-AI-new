@@ -19,6 +19,30 @@ WARRANTY = ("A manufacturer refused warranty service for a laptop because it sus
             "The initial service centre job sheet does not record visible external damage.")
 
 
+def test_investigation_report_section_selection_preserves_required_material(client):
+    register(client, "advocate", "report-author")
+    login(client, "advocate", "report-author")
+    prepared = payload(client.post(STUDIO + "/prepare", json={"kind": "analysis_report"}))
+    assert "Chronology" in prepared["template"]["optional_sections"]
+    request = {"kind": "analysis_report", "request_id": str(uuid4())}
+    invalid = client.post(STUDIO + "/drafts", json=request | {"omit_sections": ["Evidence and competing positions"]})
+    assert invalid.status_code == 422
+    selected = payload(client.post(STUDIO + "/drafts", json=request | {"omit_sections": ["Chronology"]}), 201)
+    sections = {item["heading"] for item in selected["details"]["sections"]}
+    assert "Chronology" not in sections and "Evidence and competing positions" in sections
+    assert not selected["stale_sections"]
+    reopened = payload(client.get(STUDIO + "/drafts/" + selected["id"]))
+    assert reopened["details"]["sections"] == selected["details"]["sections"]
+    case = create(client, mode="dispute", description=WARRANTY)
+    linked = payload(client.post(STUDIO + "/drafts", json=request | {"request_id": str(uuid4()),
+                     "case_id": case.split("/")[-1], "omit_sections": ["Chronology"]}), 201)
+    route = "/api/drafts/" + linked["id"]
+    assert client.get(route + "/export/pdf").status_code == 409
+    payload(client.post(route + "/approve", json={"revision": linked["revision"], "reviewed": True}))
+    assert client.get(route + "/export/pdf").content.startswith(b"%PDF")
+    assert client.get(route + "/export/docx").content.startswith(b"PK")
+
+
 def question(client, conversation, text, mode="general", case_id=None):
     return payload(client.post(conversation + "/turns", json={"request_id": str(uuid4()), "question": text,
                    "mode": mode, "case_id": case_id}), 201)
