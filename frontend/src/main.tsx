@@ -13,6 +13,7 @@ import { NotFound } from './ui'
 import './styles.css'
 import './workbench/styles.css'
 import './phase2/styles.css'
+import './design.css'
 
 const portals = ['citizen', 'advocate'] as const
 const CitizenNewCase = lazy(() => import('./citizen-intake').then(module => ({ default: module.CitizenNewCase })))

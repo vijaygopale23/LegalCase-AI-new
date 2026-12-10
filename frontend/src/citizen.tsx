@@ -236,7 +236,7 @@ export function MyAdvocate() {
       <SharePanel key={selected} caseId={selected} onChanged={reloadConnections} /></details>}
     <CitizenSurface title="Your requests and connections">
       {!connections ? <ResourceState error={connectionError} retry={reloadConnections} label="connections" /> : connections.length ?
-        <ul className="cit-compact-list">{connections.map(item => <li className="cit-compact-row" key={item.id}>
+        <ul className="cit-compact-list cit-connections">{connections.map(item => <li className="cit-compact-row" key={item.id}>
           <span className="cit-icon"><Users size={18} /></span><div><strong>{item.advocate_name || item.email}</strong><p>{item.case_title}</p></div>
           <CitizenStatus tone={item.status === 'accepted' ? 'good' : 'neutral'}>{item.status}</CitizenStatus>
           <button type="button" className="button button-outline button-small" onClick={() => setParams({ case: item.case_id, manage: '1' })}>Manage</button>

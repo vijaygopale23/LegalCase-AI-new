@@ -6,10 +6,10 @@ Corpus contained 138 validated passages. Index mode was `hybrid_numpy`.
 
 | Method | Queries | P@5 | R@5 | MRR@5 | nDCG@5 | Median ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| BM25 | 14 | 0.229 | 1.000 | 0.917 | 0.932 | 2.71 |
-| MiniLM | 14 | 0.229 | 1.000 | 0.964 | 0.968 | 29.26 |
-| RRF | 14 | 0.229 | 1.000 | 0.929 | 0.942 | 31.47 |
-| Weighted RRF | 14 | 0.229 | 1.000 | 0.964 | 0.968 | 31.45 |
+| BM25 | 14 | 0.229 | 1.000 | 0.917 | 0.932 | 0.58 |
+| MiniLM | 14 | 0.229 | 1.000 | 0.964 | 0.968 | 4.77 |
+| RRF | 14 | 0.229 | 1.000 | 0.929 | 0.942 | 5.27 |
+| Weighted RRF | 14 | 0.229 | 1.000 | 0.964 | 0.968 | 5.26 |
 
 Hybrid was below BM25 on nDCG@5 for 0 labelled queries.
 
@@ -36,9 +36,9 @@ Direct-conflict precision 1.000, recall 1.000, F1 1.000.
 
 | Update | Claims | Affected | Reprocessed | Reused | Full ms | Incremental ms | Same as full |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Unrelated document | 4 | 0 | 0 | 4 | 4.08 | 0.91 | True |
-| Handover conflict | 7 | 5 | 5 | 2 | 6.82 | 3.95 | True |
-| New technical comparator | 6 | 4 | 4 | 2 | 4.53 | 3.85 | True |
+| Unrelated document | 4 | 0 | 0 | 4 | 0.82 | 0.40 | True |
+| Handover conflict | 7 | 5 | 5 | 2 | 1.26 | 1.11 | True |
+| New technical comparator | 6 | 4 | 4 | 2 | 1.32 | 0.76 | True |
 
 No provider calls were made. Provider token usage is unavailable.
 

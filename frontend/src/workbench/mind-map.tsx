@@ -37,7 +37,7 @@ export function MindMap({ value, caseId }: { value: WorkbenchView; caseId: strin
         <ReactFlow key={kind} nodes={nodes} edges={edges} fitView fitViewOptions={{ padding: 0.16, maxZoom: 1.1 }} minZoom={0.12} maxZoom={2.5}
           nodesDraggable={false} nodesConnectable={false} onNodeClick={(_, item) => setSelected(item.id)}
           onEdgeClick={(_, item) => setSelected(item.id)} aria-label="Interactive evidence mind map">
-          <Background color="#d9e2d3" /><MiniMap pannable zoomable /><Controls showInteractive={false} />
+          <Background color="#d2ddeb" /><MiniMap pannable zoomable /><Controls showInteractive={false} />
         </ReactFlow>
       </div> : <p className="muted workspace-empty">Add case records or documents to generate the graph.</p>}
     </section>

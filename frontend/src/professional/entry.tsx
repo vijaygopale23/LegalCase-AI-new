@@ -58,7 +58,7 @@ export function AdvocateDashboard() {
         </ul> : <><p className="muted">Start an independent matter, upload a judgment, or open an accepted client request.</p>
           <Link className={button} to={base + 'new'}>Open case intake</Link></>}
       </CitizenSurface>
-      <CitizenSurface title="Case load"><dl className="pro-metrics">{metrics.map(([name, count]) => <div key={name}><dt>{name}</dt><dd>{count}</dd></div>)}
+      <CitizenSurface title="Case load" className="pro-caseload"><dl className="pro-metrics">{metrics.map(([name, count]) => <div key={name}><dt>{name}</dt><dd>{count}</dd></div>)}
         <div><dt>Pending requests</dt><dd>{data.data.pending_count}</dd></div></dl>
         <Link className="text-link" to="/advocate/cases">Open My Cases</Link></CitizenSurface>
       <CitizenSurface title="Recent evidence and drafts" className="pro-activity">

@@ -6,21 +6,21 @@
 .resolution-list { margin: 8px 0 0; }
 .resolution-list > li { border-top: 1px solid var(--line); display: grid; gap: 6px; padding: 11px 0; scroll-margin-top: 16px; }
 .resolution-list > li > details[open] > :not(summary), .resolution-sources > ul { margin: 5px 0 0 12px; }
-.citizen-resolution summary { color: var(--green); cursor: pointer; }
+.citizen-resolution summary { color: var(--accent); cursor: pointer; }
 .resolution-sources { font-size: .85rem; }
 .resolution-sources li { margin: 6px 0; }
 .resolution-sources blockquote { margin: 4px 0; padding-inline-start: 8px; border-inline-start: 2px solid var(--line); }
 .resolution-progress { display: grid; gap: 4px; margin-block: 10px; }
-.resolution-progress progress { width: min(100%, 18rem); accent-color: var(--green); }
+.resolution-progress progress { width: min(100%, 18rem); accent-color: var(--accent); }
 .resolution-roadmap { margin-inline-start: 8px; border-inline-start: 2px solid var(--line); padding-inline-start: 18px; }
 .resolution-milestone { position: relative; padding: 6px 0; }
-.resolution-milestone::before { position: absolute; content: ''; width: 8px; height: 8px; left: -23px; top: 14px; background: var(--green); border-radius: 50%; }
+.resolution-milestone::before { position: absolute; content: ''; width: 8px; height: 8px; left: -23px; top: 14px; background: var(--accent); border-radius: 50%; }
 .resolution-step { scroll-margin-top: 16px; }
 .resolution-step > summary { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 5px 10px; padding-bottom: 5px; }
 .resolution-step > summary > strong::before { content: '▸ '; }
 .resolution-step[open] > summary > strong::before { content: '▾ '; }
 .resolution-status { font-size: .78rem; font-weight: 650; color: var(--muted); }
-.resolution-status.completed { color: #2e6138; }
+.resolution-status.completed { color: var(--secondary-ink); }
 .resolution-step-body, .resolution-copy { display: grid; gap: 7px; margin-bottom: 10px; justify-items: start; }
 .resolution-copy, .resolution-copy label { width: 100%; }
 .resolution-tasks { display: grid; gap: 6px; }

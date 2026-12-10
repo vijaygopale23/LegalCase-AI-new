@@ -66,3 +66,7 @@ Final redevelopment Phase 6 adds an isolated academic discovery roster and a ded
 See the [current test matrix and readiness decision](../FINAL_QA_REPORT.md) for the rerun on the 138-passage public corpus, the browser and export evidence, and the limits of the small labelled benchmarks.
 
 The corpus SHA-256 was `b535f12c1e09bceb4568675381affe67f6f87c7a67efb63cfe2f494c1cad1b76`. The local NumPy index served the final retrieval benchmark. The portal accessibility pass covered 58 initial views, and the browser regression inventory records 52 workflow groups. The [holdout review and retest](../FINAL_QA_REPORT.md#holdout-review-and-retest) records the remaining semantic failures.
+
+## UI redevelopment verification
+
+The redesigned frontend was exercised against an isolated fictional database, including all 52 established browser groups, PDF and DOCX downloads, graph PNG export and saved PDF preview. The retrieval rerun used the same 138-passage corpus and exact NumPy fallback. The [UI report](../UI_REDESIGN_REPORT.md) includes the responsive screenshot comparisons, measurement conditions and remaining review limits.

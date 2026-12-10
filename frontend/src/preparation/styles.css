@@ -1,7 +1,7 @@
 .readiness-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 7px 16px; }
 .readiness-heading select { margin-left: 8px; width: auto; }
 .readiness-progress { display: grid; gap: 5px; margin: 12px 0 6px; }
-.readiness-progress progress, .document-upload progress { width: min(100%, 320px); accent-color: var(--green); }
+.readiness-progress progress, .document-upload progress { width: min(100%, 320px); accent-color: var(--accent); }
 .readiness-list { margin-top: 10px; }
 .readiness-list > li { display: grid; gap: 5px; padding: 10px 0; overflow-wrap: anywhere; }
 .readiness-list > li + li { border-top: 1px solid var(--line); }
@@ -10,7 +10,7 @@
 .clarification { display: grid; gap: 7px; }
 .clarification legend { font-weight: 650; font-size: 1.06rem; margin-bottom: 5px; }
 .clarification-options { display: grid; gap: 8px; }
-.document-drop { padding: 15px; border: 1px dashed var(--line); border-radius: 8px; background: #f7f9f4; }
+.document-drop { padding: 15px; border: 1px dashed var(--line); border-radius: 8px; background: var(--canvas); }
 .document-library { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.25fr); gap: 15px; align-items: start; }
 .document-file-actions { padding: 4px 0 0 7px; }
 .document-reading { display: grid; gap: 8px; overflow-wrap: anywhere; }

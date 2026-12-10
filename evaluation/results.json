@@ -19,7 +19,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 0.738
+      "ms": 0.606
     },
     {
       "query": "When should a Maharashtra letting or leave and license agreement be registered in writing?",
@@ -39,7 +39,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 23.636
+      "ms": 5.027
     },
     {
       "query": "When should a Maharashtra letting or leave and license agreement be registered in writing?",
@@ -59,7 +59,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 24.419
+      "ms": 5.663
     },
     {
       "query": "When should a Maharashtra letting or leave and license agreement be registered in writing?",
@@ -79,7 +79,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 24.395
+      "ms": 5.645
     },
     {
       "query": "Must the landlord give a written receipt when receiving payment from a tenant?",
@@ -99,7 +99,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 0.754
+      "ms": 0.666
     },
     {
       "query": "Must the landlord give a written receipt when receiving payment from a tenant?",
@@ -119,7 +119,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 32.22
+      "ms": 5.163
     },
     {
       "query": "Must the landlord give a written receipt when receiving payment from a tenant?",
@@ -139,7 +139,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 33.01
+      "ms": 5.852
     },
     {
       "query": "Must the landlord give a written receipt when receiving payment from a tenant?",
@@ -159,7 +159,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 32.993
+      "ms": 5.839
     },
     {
       "query": "Which local court hears a Maharashtra landlord tenant rent or possession case?",
@@ -179,7 +179,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 0.924
+      "ms": 0.52
     },
     {
       "query": "Which local court hears a Maharashtra landlord tenant rent or possession case?",
@@ -199,7 +199,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 28.739
+      "ms": 4.293
     },
     {
       "query": "Which local court hears a Maharashtra landlord tenant rent or possession case?",
@@ -219,7 +219,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 29.706
+      "ms": 4.832
     },
     {
       "query": "Which local court hears a Maharashtra landlord tenant rent or possession case?",
@@ -239,7 +239,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 29.687
+      "ms": 4.821
     },
     {
       "query": "Can a Maharashtra landlord discontinue a tenant's essential water or electricity service?",
@@ -259,7 +259,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 1.034
+      "ms": 0.413
     },
     {
       "query": "Can a Maharashtra landlord discontinue a tenant's essential water or electricity service?",
@@ -279,7 +279,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 32.74
+      "ms": 4.918
     },
     {
       "query": "Can a Maharashtra landlord discontinue a tenant's essential water or electricity service?",
@@ -299,7 +299,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 33.81
+      "ms": 5.351
     },
     {
       "query": "Can a Maharashtra landlord discontinue a tenant's essential water or electricity service?",
@@ -319,7 +319,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 33.791
+      "ms": 5.338
     },
     {
       "query": "What amounts can a landlord accept as a premium or deposit under the Maharashtra Rent Control Act?",
@@ -339,7 +339,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 3.072
+      "ms": 0.461
     },
     {
       "query": "What amounts can a landlord accept as a premium or deposit under the Maharashtra Rent Control Act?",
@@ -359,7 +359,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 40.739
+      "ms": 4.839
     },
     {
       "query": "What amounts can a landlord accept as a premium or deposit under the Maharashtra Rent Control Act?",
@@ -379,7 +379,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 43.847
+      "ms": 5.322
     },
     {
       "query": "What amounts can a landlord accept as a premium or deposit under the Maharashtra Rent Control Act?",
@@ -399,7 +399,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 43.83
+      "ms": 5.31
     },
     {
       "query": "Compensation for loss caused by breach and exclusion of remote damages in Indian contract law",
@@ -421,7 +421,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 3.43
+      "ms": 0.672
     },
     {
       "query": "Compensation for loss caused by breach and exclusion of remote damages in Indian contract law",
@@ -443,7 +443,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 24.479
+      "ms": 5.764
     },
     {
       "query": "Compensation for loss caused by breach and exclusion of remote damages in Indian contract law",
@@ -465,7 +465,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 27.942
+      "ms": 6.477
     },
     {
       "query": "Compensation for loss caused by breach and exclusion of remote damages in Indian contract law",
@@ -487,7 +487,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 27.927
+      "ms": 6.454
     },
     {
       "query": "Defective goods and deficiency in service definitions in the Consumer Protection Act 2019",
@@ -507,7 +507,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 2.694
+      "ms": 0.65
     },
     {
       "query": "Defective goods and deficiency in service definitions in the Consumer Protection Act 2019",
@@ -525,7 +525,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 21.052
+      "ms": 5.049
     },
     {
       "query": "Defective goods and deficiency in service definitions in the Consumer Protection Act 2019",
@@ -545,7 +545,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 23.792
+      "ms": 5.729
     },
     {
       "query": "Defective goods and deficiency in service definitions in the Consumer Protection Act 2019",
@@ -565,7 +565,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 23.77
+      "ms": 5.711
     },
     {
       "query": "Consumer commission replacement, repair or refund where a product defect is found",
@@ -585,7 +585,7 @@
       "recall": 1.0,
       "rr": 0.3333333333333333,
       "ndcg": 0.5,
-      "ms": 3.319
+      "ms": 0.594
     },
     {
       "query": "Consumer commission replacement, repair or refund where a product defect is found",
@@ -605,7 +605,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 29.846
+      "ms": 4.33
     },
     {
       "query": "Consumer commission replacement, repair or refund where a product defect is found",
@@ -625,7 +625,7 @@
       "recall": 1.0,
       "rr": 0.5,
       "ndcg": 0.6309297535714575,
-      "ms": 33.209
+      "ms": 4.952
     },
     {
       "query": "Consumer commission replacement, repair or refund where a product defect is found",
@@ -645,7 +645,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 33.191
+      "ms": 4.943
     },
     {
       "query": "District Commission territorial jurisdiction where complainant resides or works in India",
@@ -665,7 +665,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 1.003
+      "ms": 0.571
     },
     {
       "query": "District Commission territorial jurisdiction where complainant resides or works in India",
@@ -685,7 +685,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 31.086
+      "ms": 4.623
     },
     {
       "query": "District Commission territorial jurisdiction where complainant resides or works in India",
@@ -705,7 +705,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 32.127
+      "ms": 5.218
     },
     {
       "query": "District Commission territorial jurisdiction where complainant resides or works in India",
@@ -725,7 +725,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 32.11
+      "ms": 5.205
     },
     {
       "query": "How do I submit an electronic consumer complaint and upload annexures?",
@@ -746,7 +746,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 2.977
+      "ms": 0.464
     },
     {
       "query": "How do I submit an electronic consumer complaint and upload annexures?",
@@ -767,7 +767,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 20.727
+      "ms": 4.309
     },
     {
       "query": "How do I submit an electronic consumer complaint and upload annexures?",
@@ -788,7 +788,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 23.748
+      "ms": 4.802
     },
     {
       "query": "How do I submit an electronic consumer complaint and upload annexures?",
@@ -809,7 +809,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 23.727
+      "ms": 4.785
     },
     {
       "query": "Indian consumer limitation two years from accrual of the cause of action and condonation of delay under the current Act",
@@ -829,7 +829,7 @@
       "recall": 1.0,
       "rr": 0.5,
       "ndcg": 0.6309297535714575,
-      "ms": 2.208
+      "ms": 0.738
     },
     {
       "query": "Indian consumer limitation two years from accrual of the cause of action and condonation of delay under the current Act",
@@ -849,7 +849,7 @@
       "recall": 1.0,
       "rr": 0.5,
       "ndcg": 0.6309297535714575,
-      "ms": 37.478
+      "ms": 6.284
     },
     {
       "query": "Indian consumer limitation two years from accrual of the cause of action and condonation of delay under the current Act",
@@ -869,7 +869,7 @@
       "recall": 1.0,
       "rr": 0.5,
       "ndcg": 0.6309297535714575,
-      "ms": 39.732
+      "ms": 7.049
     },
     {
       "query": "Indian consumer limitation two years from accrual of the cause of action and condonation of delay under the current Act",
@@ -889,7 +889,7 @@
       "recall": 1.0,
       "rr": 0.5,
       "ndcg": 0.6309297535714575,
-      "ms": 39.708
+      "ms": 7.033
     },
     {
       "query": "Historical Consumer Protection Act 1986 deadline District Forum limitation 24A",
@@ -909,7 +909,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 3.086
+      "ms": 0.462
     },
     {
       "query": "Historical Consumer Protection Act 1986 deadline District Forum limitation 24A",
@@ -929,7 +929,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 27.682
+      "ms": 4.7
     },
     {
       "query": "Historical Consumer Protection Act 1986 deadline District Forum limitation 24A",
@@ -949,7 +949,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 30.808
+      "ms": 5.196
     },
     {
       "query": "Historical Consumer Protection Act 1986 deadline District Forum limitation 24A",
@@ -969,7 +969,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 30.79
+      "ms": 5.178
     },
     {
       "query": "Maruti Susheel Kumar warranty defective part replacement judicial reasoning",
@@ -987,7 +987,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 2.719
+      "ms": 0.725
     },
     {
       "query": "Maruti Susheel Kumar warranty defective part replacement judicial reasoning",
@@ -1005,7 +1005,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 29.787
+      "ms": 4.255
     },
     {
       "query": "Maruti Susheel Kumar warranty defective part replacement judicial reasoning",
@@ -1023,7 +1023,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 32.542
+      "ms": 5.001
     },
     {
       "query": "Maruti Susheel Kumar warranty defective part replacement judicial reasoning",
@@ -1041,7 +1041,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 1.0,
-      "ms": 32.525
+      "ms": 4.989
     },
     {
       "query": "Yash Raj Films 2024 INSC 328 promotional trailer enforceable offer and unfair trade practice",
@@ -1060,7 +1060,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 0.9197207891481876,
-      "ms": 2.881
+      "ms": 0.56
     },
     {
       "query": "Yash Raj Films 2024 INSC 328 promotional trailer enforceable offer and unfair trade practice",
@@ -1079,7 +1079,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 0.9197207891481876,
-      "ms": 24.441
+      "ms": 4.0
     },
     {
       "query": "Yash Raj Films 2024 INSC 328 promotional trailer enforceable offer and unfair trade practice",
@@ -1098,7 +1098,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 0.9197207891481876,
-      "ms": 27.362
+      "ms": 4.577
     },
     {
       "query": "Yash Raj Films 2024 INSC 328 promotional trailer enforceable offer and unfair trade practice",
@@ -1117,7 +1117,7 @@
       "recall": 1.0,
       "rr": 1.0,
       "ndcg": 0.9197207891481876,
-      "ms": 27.342
+      "ms": 4.567
     }
   ],
   "comparisons": [
@@ -1368,11 +1368,11 @@
       "reused": 4,
       "source_cache_hits": 2,
       "source_scans": 1,
-      "verification_ms": 0.63,
+      "verification_ms": 0.38,
       "local_model_calls": 0,
       "provider_calls": 0,
-      "full_ms_median": 4.08,
-      "incremental_ms_median": 0.91,
+      "full_ms_median": 0.82,
+      "incremental_ms_median": 0.4,
       "full_reprocessed": 4,
       "equal_to_full": true,
       "missed_affected": 0,
@@ -1387,11 +1387,11 @@
       "reused": 2,
       "source_cache_hits": 2,
       "source_scans": 1,
-      "verification_ms": 3.95,
+      "verification_ms": 0.63,
       "local_model_calls": 0,
       "provider_calls": 0,
-      "full_ms_median": 6.82,
-      "incremental_ms_median": 3.95,
+      "full_ms_median": 1.26,
+      "incremental_ms_median": 1.11,
       "full_reprocessed": 7,
       "equal_to_full": true,
       "missed_affected": 0,
@@ -1406,11 +1406,11 @@
       "reused": 2,
       "source_cache_hits": 3,
       "source_scans": 1,
-      "verification_ms": 3.85,
+      "verification_ms": 0.62,
       "local_model_calls": 0,
       "provider_calls": 0,
-      "full_ms_median": 4.53,
-      "incremental_ms_median": 3.85,
+      "full_ms_median": 1.32,
+      "incremental_ms_median": 0.76,
       "full_reprocessed": 6,
       "equal_to_full": true,
       "missed_affected": 0,

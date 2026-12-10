@@ -10,7 +10,7 @@
 .aid-suggestions button { text-align: left; }
 .aid-transcript { display: grid; gap: 14px; overflow-wrap: anywhere; min-height: 140px; }
 .aid-question, .aid-text { white-space: pre-wrap; }
-.aid-question { margin: 8px 0 10px auto; padding: 8px 12px; background: #edf3ee; max-width: min(85%, 65ch); border-radius: 8px; }
+.aid-question { margin: 8px 0 10px auto; padding: 8px 12px; background: var(--mist); max-width: min(85%, 65ch); border-radius: 8px; }
 .aid-reply { display: grid; gap: 8px; max-width: 75ch; }
 .aid-reply > div:first-of-type { display: grid; gap: 7px; }
 .aid-ordered, .aid-list { padding-inline-start: 24px; }

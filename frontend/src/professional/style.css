@@ -7,15 +7,15 @@
 .professional-filters label { display: grid; align-content: start; gap: 4px; }
 .professional-meta dt { font-weight: 650; }
 .professional-meta dd { margin: 2px 0; }
-.professional summary, .professional-list summary { cursor: pointer; color: var(--green); }
+.professional summary, .professional-list summary { cursor: pointer; color: var(--accent); }
 .professional-source { padding: 3px 0; font-size: .9rem; }
 .professional-source blockquote, .professional blockquote { margin: 5px 0; padding-inline-start: 10px; border-inline-start: 2px solid var(--line); white-space: pre-wrap; }
-.professional-review { margin: 6px 0; padding: 8px; background: #edf3ee; }
+.professional-review { margin: 6px 0; padding: 8px; background: var(--mist); }
 .professional-group { padding: 8px 0; border-top: 1px solid var(--line); }
 .professional-options { display: grid; justify-items: start; gap: 4px; padding: 5px 0; }
 .professional-table { overflow-x: auto; }
 .professional-table table { width: 100%; border-collapse: collapse; }
 .professional-table th, .professional-table td { vertical-align: top; padding: 6px; text-align: left; border-bottom: 1px solid var(--line); }
-.professional-highlight { background: #edf3ee; }
+.professional-highlight { background: var(--mist); }
 .professional-ordered { list-style: decimal; padding-left: 22px; }
 @media (max-width: 600px) { .professional-row { flex-wrap: wrap; } }

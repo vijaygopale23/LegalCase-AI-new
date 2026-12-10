@@ -17,6 +17,14 @@ Install Python 3.11 or later and Node.js 20.19 or later with npm. From the proje
 
 Setup installs packages and generates a random secret in the root `.env` if the file is missing. The two optional seed commands are restricted to development mode. The application uses the existing corpus in data/legal-corpus and the local embedding files. See Official legal corpus to rebuild them. Startup runs Vite on http://127.0.0.1:5173 and FastAPI on http://127.0.0.1:8000. Open the Vite address in a browser. The startup terminal handles Ctrl+C. If the API fails to start, check `data/logs/backend-error.log` and confirm ports 8000 and 5173 are free.
 
+If another checkout is using the default ports, launch this checkout from a PowerShell terminal with two free ports.
+
+```powershell
+$env:LEGALCASE_FRONTEND_PORT = '5181'
+$env:LEGALCASE_API_PORT = '8081'
+.\start.cmd
+```
+
 To run each service in its own terminal after setup, use these commands from the project directory.
 
 ```powershell

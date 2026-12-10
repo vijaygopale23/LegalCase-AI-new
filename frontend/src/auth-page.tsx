@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Scale } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
@@ -15,6 +15,7 @@ export function AuthPage({ role, mode }: { role: Role; mode: 'login' | 'register
   const location = useLocation()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [visiblePassword, setVisiblePassword] = useState(false)
   const register = mode === 'register'
   const name = portalName[role]
   const loginPath = '/' + role + '/login'
@@ -68,14 +69,15 @@ export function AuthPage({ role, mode }: { role: Role; mode: 'login' | 'register
             <label>Enrolment number<input name="enrolment_number" minLength={3} maxLength={80} required /></label>
             <label>Bar Council<input name="bar_council" minLength={2} maxLength={120} required /></label>
           </div>}
-          <label>Password<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 12 : undefined} maxLength={128} aria-describedby={register ? 'password-help' : undefined} required />
+          <div className="password-field"><label htmlFor="account-password">Password</label><div><input id="account-password" name="password" type={visiblePassword ? 'text' : 'password'} autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 12 : undefined} maxLength={128} aria-describedby={register ? 'password-help' : undefined} required />
+            <button type="button" aria-label={visiblePassword ? 'Hide password' : 'Show password'} aria-pressed={visiblePassword} onClick={() => setVisiblePassword(value => !value)}>{visiblePassword ? <EyeOff size={18}/> : <Eye size={18}/>}</button></div>
             {register && <small id="password-help">Use at least 12 characters.</small>}
-          </label>
+          </div>
           <button type="submit" className="button button-primary auth-submit" disabled={busy || loading}>{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}<ArrowRight size={17} aria-hidden="true" /></button>
         </form>
         {role !== 'admin' && <p className="auth-alternate">{register ? 'Already have an account?' : 'New to LegalCase-AI?'} <Link className="text-link" to={register ? loginPath : registerPath}>{register ? 'Sign in' : 'Create an account'}</Link></p>}
       </div>
     </div>
-    <aside className="auth-aside" aria-hidden="true"><img src="/courthouse.webp" alt="" /><div>Legal case workspaces for India</div></aside>
+    <aside className="auth-aside"><img src="/courthouse.webp" alt="" /><div className="auth-caption"><Scale size={30} aria-hidden="true"/><p>{role === 'advocate' ? 'The evidence behind every argument.' : role === 'admin' ? 'Professional verification.' : 'A clearer record of what happened.'}</p><span>LegalCase-AI &middot; India</span></div></aside>
   </main>
 }

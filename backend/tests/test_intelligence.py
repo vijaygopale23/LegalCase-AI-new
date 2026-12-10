@@ -14,7 +14,7 @@ from backend.app.intelligence.grounding import verified_points
 from backend.app.intelligence.provider import Gemini, GenerationUnavailable
 from backend.app.intelligence.schemas import GeneratedReport, ProposedCitation, ProposedPoint
 from backend.app.legal.retrieval import SearchResult
-from backend.app.legal.sources import OFFICIAL_SOURCES, Passage
+from backend.app.legal.sources import SOURCE_BY_KEY, Passage
 from backend.app.migrations import SCHEMA_VERSION
 from backend.app.main import create_app
 from backend.app.models import Case, Claim, InterviewAnswer, Role, User
@@ -23,7 +23,7 @@ from backend.tests.test_documents import upload
 from backend.tests.test_foundation import HEADER, login, register
 
 QUOTE = "Every landlord shall give a written receipt for any amount"
-SOURCE = OFFICIAL_SOURCES[0]
+SOURCE = SOURCE_BY_KEY["mh-rent"]
 PASSAGE = Passage(
     id="mh-rent-31-p24-1", source_key=SOURCE.key, act=SOURCE.act, section="31",
     page=24, jurisdiction=SOURCE.jurisdiction, version=SOURCE.version, source_url=SOURCE.source_url,

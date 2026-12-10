@@ -20,7 +20,7 @@ function GraphCard({ data }: NodeProps) {
   return <div className="pro-graph-card" title={String(data.label)}>
     {positions.map(side => <Handle key={'in-' + side} type="target" id={side} position={side} />)}
     {positions.map(side => <Handle key={'out-' + side} type="source" id={side} position={side} />)}
-    <Icon size={19} aria-hidden="true" /><span>{labelLines(String(data.label)).map((line, index) => <span key={index}>{line}</span>)}</span>
+    <Icon size={19} style={{color: kind === 'case' ? '#bfdbfe' : String(data.color)}} aria-hidden="true" /><span>{labelLines(String(data.label)).map((line, index) => <span key={index}>{line}</span>)}</span>
   </div>
 }
 const nodeTypes = { evidence: GraphCard }
@@ -41,10 +41,10 @@ function download(nodes: Node[], edges: Edge[]) {
   canvas.width = Math.round(w * scale)
   canvas.height = Math.round(h * scale)
   drawing.scale(scale, scale)
-  drawing.fillStyle = '#fcfdf9'; drawing.fillRect(0, 0, w, h)
+  drawing.fillStyle = '#f8fafc'; drawing.fillRect(0, 0, w, h)
   drawing.translate(40 - bounds.x, 54 - bounds.y)
-  drawing.font = 'bold 18px sans-serif'; drawing.fillStyle = '#233528'
-  drawing.fillText('LegalCase-AI · Evidence mind map', bounds.x, bounds.y - 25)
+  drawing.font = 'bold 18px sans-serif'; drawing.fillStyle = '#0f172a'
+  drawing.fillText('LegalCase-AI Â· Evidence mind map', bounds.x, bounds.y - 25)
   const index = new Map(nodes.map(node => [node.id, node]))
   edges.forEach(edge => {
     const from = index.get(edge.source)
@@ -52,7 +52,7 @@ function download(nodes: Node[], edges: Edge[]) {
     if (!from || !to) return
     const a = { x: from.position.x + width / 2, y: from.position.y + heightOf(from) / 2 }
     const b = { x: to.position.x + width / 2, y: to.position.y + heightOf(to) / 2 }
-    drawing.strokeStyle = String(edge.style?.stroke ?? '#7d8e7b')
+    drawing.strokeStyle = String(edge.style?.stroke ?? '#64748b')
     drawing.lineWidth = Number(edge.style?.strokeWidth ?? 1.5)
     drawing.setLineDash(edge.style?.strokeDasharray ? [7, 4] : [])
     drawing.beginPath(); drawing.moveTo(a.x, a.y)
@@ -64,7 +64,8 @@ function download(nodes: Node[], edges: Edge[]) {
     const { x, y } = node.position
     drawing.fillStyle = String(node.style?.background ?? '#345587')
     drawing.beginPath(); drawing.roundRect(x, y, width, heightOf(node), 10); drawing.fill()
-    drawing.fillStyle = '#fff'; drawing.font = 'bold 14px sans-serif'
+    drawing.strokeStyle = String(node.data.color); drawing.lineWidth = 2; drawing.stroke()
+    drawing.fillStyle = node.data.kind === 'case' ? '#fff' : '#172554'; drawing.font = 'bold 14px sans-serif'
     labelLines(String(node.data.label)).forEach((line, position) => drawing.fillText(line, x + 15, y + 25 + position * 17, width - 30))
   })
   canvas.toBlob(blob => {
@@ -120,9 +121,9 @@ function MapView({ graph, caseId, targets, save, busy, allowExport }: MapProps &
   const focused = highlight && detail && focusedNeighbors.length > 0
   const placed = focused ? arrangeRelationships(detail, focusedNeighbors.slice(0, 8)) : arrange(graph, branches, additional)
   const nodes: Node[] = [...placed.values()].map(({ item, position, height, color }) => ({
-    id: item.id, type: 'evidence', position, data: { label: item.label, kind: item.kind },
+    id: item.id, type: 'evidence', position, data: { label: item.label, kind: item.kind, color },
     ariaLabel: item.kind + ': ' + item.label, selected: item.id === detail?.id,
-    style: { width, height, background: color },
+    style: { width, height, background: item.id === graph.root ? '#172554' : '#ffffff', borderLeft: '5px solid ' + color },
     className: 'inquiry-map-node' + (item.id === graph.root ? ' pro-graph-root' : ''),
   }))
   const edges: Edge[] = graph.edges.filter(edge => placed.has(edge.source) && placed.has(edge.target) && (!focused || links.includes(edge))).map(edge => {
@@ -131,7 +132,7 @@ function MapView({ graph, caseId, targets, save, busy, allowExport }: MapProps &
     const style = edgeStyle(edge.kind)
     return { id: [edge.source, edge.kind, edge.target].join('|'), source: edge.source, target: edge.target, sourceHandle, targetHandle,
       type: 'default', label: emphasized ? edge.kind : undefined, labelShowBg: true, labelBgPadding: [5, 3],
-      labelStyle: { fontSize: 12, fontWeight: 700 }, labelBgStyle: { fill: '#fffefa' },
+      labelStyle: { fontSize: 12, fontWeight: 700 }, labelBgStyle: { fill: '#ffffff' },
       style: { ...style, strokeWidth: emphasized ? style.strokeWidth + .55 : style.strokeWidth, opacity: highlight && !connected.includes(edge) ? .27 : 1 },
       markerEnd: relationship(edge) ? { type: MarkerType.ArrowClosed, color: style.stroke, width: 14, height: 14 } : undefined }
   })
@@ -140,6 +141,21 @@ function MapView({ graph, caseId, targets, save, busy, allowExport }: MapProps &
     void flow.fitView({ duration: reduced ? 0 : 180, padding: '24px', maxZoom: 1.12 })
   }
   function fitAfterUpdate() { requestAnimationFrame(() => requestAnimationFrame(fit)) }
+  useEffect(() => {
+    const canvas = frame.current?.querySelector('.inquiry-map-canvas')
+    if (!canvas) return
+    let previousWidth = canvas.clientWidth
+    let pending = 0
+    const observer = new ResizeObserver(() => {
+      const width = canvas.clientWidth
+      if (!width || width === previousWidth) return
+      previousWidth = width
+      cancelAnimationFrame(pending)
+      pending = requestAnimationFrame(() => { void flow.fitView({ duration: 0, padding: '24px', maxZoom: 1.12 }) })
+    })
+    observer.observe(canvas)
+    return () => { observer.disconnect(); cancelAnimationFrame(pending) }
+  }, [flow])
   useEffect(() => {
     const onChange = () => setFullscreen(Boolean(document.fullscreenElement))
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setFullscreen(false) }
@@ -199,7 +215,7 @@ function MapView({ graph, caseId, targets, save, busy, allowExport }: MapProps &
           const id = target?.dataset.id
           if (id && (event.key === 'Enter' || event.key === ' ')) select(id, index.get(id)?.kind === 'branch')
         }} aria-label="Interactive evidence mind map">
-        <Controls showInteractive={false} /><MiniMap pannable zoomable nodeColor={node => String(node.style?.background)} ariaLabel="Graph minimap" />
+        <Controls showInteractive={false} /><MiniMap pannable zoomable nodeColor={node => String(node.data.color)} ariaLabel="Graph minimap" />
         <Background color="#d2dce9" gap={22} />
       </ReactFlow></div>
       {detail && <aside id="inquiry-node-details" className="inquiry-map-details" hidden={!detailsOpen} aria-label="Selected node" aria-live="polite">

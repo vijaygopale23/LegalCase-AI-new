@@ -214,3 +214,7 @@
 - [x] Remove repeated legal requirements from newly generated Studio drafts and inspect the revised warranty notice in native Word.
 - [x] Keep the furniture payment, delivery deadline, refund request and acknowledgement on their distinct dates. Pass the 16-test investigation and professional inquiry retest with official judgment and precedent checks enabled.
 - [ ] Obtain independent legal and language assessment and complete broader assistive-technology and control-state coverage. Fresh holdouts still expose limited answer specificity in some contexts.
+
+## UI redevelopment
+
+The [UI checklist](UI_REDESIGN_TASKS.md) tracks the navy and blue redesign, screenshot corrections, browser regressions and final verification. See the [visual report](UI_REDESIGN_REPORT.md) for the route inventory and comparisons.

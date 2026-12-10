@@ -6,18 +6,18 @@
 .phase-evidence-heading { justify-content: space-between; }
 .detail-panel > .phase-actions, .phase-result > p + p { margin-top: 8px; }
 .phase-actions .phase-check { display: flex; align-items: flex-start; gap: 8px; color: var(--muted); font-size: .87rem; }
-.phase-check input { margin-top: 4px; accent-color: var(--green); }
+.phase-check input { margin-top: 4px; accent-color: var(--accent); }
 .phase-result h3, .phase-message strong { font-weight: 685; }
 .phase-findings { display: grid; gap: 11px; margin-top: 10px; overflow-wrap: anywhere; }
 .phase-findings > li + li { border-top: 1px solid var(--line); padding-top: 10px; }
 .phase-findings p { font-size: .9rem; }
 .phase-ordered { list-style: decimal; padding-left: 22px; }
-.phase-findings blockquote, .phase-citation blockquote { border-left: 2px solid #cbd7c4; margin: 6px 0; padding-left: 9px; color: var(--muted); font-size: .87rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.phase-findings blockquote, .phase-citation blockquote { border-left: 2px solid var(--line); margin: 6px 0; padding-left: 9px; color: var(--muted); font-size: .87rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .phase-citation { padding: 8px 0 5px; }
 .phase-details { margin-bottom: 8px; }
-.phase-details summary { width: fit-content; cursor: pointer; color: var(--green); font-weight: 650; font-size: .87rem; }
+.phase-details summary { width: fit-content; cursor: pointer; color: var(--accent); font-weight: 650; font-size: .87rem; }
 .phase-documents > li { border-top: 1px solid var(--line); padding: 11px 15px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
-.phase-file-title { display: inline-flex; gap: 8px; align-items: center; text-align: left; color: var(--green); min-width: 0; overflow-wrap: anywhere; }
+.phase-file-title { display: inline-flex; gap: 8px; align-items: center; text-align: left; color: var(--accent); min-width: 0; overflow-wrap: anywhere; }
 .phase-file-title svg { flex-shrink: 0; }
 .phase-file-title span { display: grid; }
 .phase-file-title small, .phase-warnings { color: var(--muted); font-size: .82rem; }
@@ -25,7 +25,7 @@
 .phase-warnings { list-style: disc; margin: 8px 0 8px 18px; }
 .phase-review { margin-top: 8px; }
 .phase-references { margin-top: 5px; display: flex; flex-wrap: wrap; gap: 7px 12px; }
-.evidence-available { background: #e8f2e5; color: #315631; }
+.evidence-available { background: var(--mist); color: var(--secondary-ink); }
 .evidence-missing { background: #f7ece2; color: #704629; }
 .evidence-disputed { background: #fbefd8; color: #734b16; }
-.evidence-unreviewed { background: #edf0ec; color: #4a5947; }
+.evidence-unreviewed { background: var(--mist); color: var(--secondary-ink); }
