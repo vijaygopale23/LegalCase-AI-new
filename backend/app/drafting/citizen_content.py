@@ -1,4 +1,5 @@
 from ..db import utc_now
+from ..intelligence.matter import identify_matter
 from ..intelligence.resolution.planning import format_amount
 from ..intelligence.resolution.service import LOCAL_TIME
 from .case_context import case_version, describe, recommendations, reference
@@ -184,6 +185,16 @@ def build_content(context, key, supplied, ids, included, prepared_at=None, annex
                 message = (f"विषय: वॉरंटी सेवेसंबंधी तक्रार\nप्रति: {field('recipient')}\n\nप्रिय ग्राहक सेवा पथक,\n\n"
                            f"माझ्या वॉरंटी तक्रारीचा तपशील खाली दिला आहे. कृपया बिल आणि सेवा नोंदी तपासा.\nप्रकरणाचा तपशील मूळ भाषेत दिला आहे.\n{account}\n\n"
                            f"माझी विनंती: {localized_relief}\nकृपया निर्णय आणि लागू वॉरंटीची अट लेखी पाठवा.\n\nधन्यवाद,\n{field('sender')}\n{field('contact')}")
+        if identify_matter(context.case.description).key != "warranty":
+            language = fields.get("language")
+            account = context.case.description.strip() or context.overview.summary
+            if language == "hi":
+                message = f"विषय: शिकायत और समाधान का अनुरोध\nप्रति: {field('recipient')}\n\nमामले का विवरण मूल भाषा में:\n{account}\n\nमेरा अनुरोध: {localized_relief}\nकृपया लिखित उत्तर दें।"
+            elif language == "mr":
+                message = f"विषय: तक्रार आणि निराकरणाची विनंती\nप्रति: {field('recipient')}\n\nमूळ भाषेत प्रकरणाचा तपशील:\n{account}\n\nमाझी विनंती: {localized_relief}\nकृपया लेखी उत्तर द्या."
+            else:
+                message = f"Subject: {context.overview.title}\nTo: {field('recipient')}\n\n{account}\n\nI request the following: {relief}. Please confirm your proposal and the expected date in writing."
+            message += ("\n\nधन्यवाद," if language in ("hi", "mr") else "\n\nRegards,") + f"\n{field('sender')}\n{field('contact')}"
         content = [("Email", message), ("Supporting records", listing)]
     elif key in ("index", "annexures", "chronology", "rental_review", "affidavit"):
         values = {"Supporting records": listing, "Chronology": chronology(context, annexures),

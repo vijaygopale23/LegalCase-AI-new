@@ -99,7 +99,7 @@ def compare(first: Claim, second: Claim) -> str:
         return "partial" if a.normalized == b.normalized else ""
     if a.attribute in ("amount", "agreed_amount", "obligation_amount") and a.normalized.partition(" ")[0] != b.normalized.partition(" ")[0]:
         return ""
-    if a.attribute == "date" and a.event == "service" and not a.qualifier and a.normalized != b.normalized:
+    if a.attribute == "date" and a.event in ("service", "refund_request", "acknowledgement", "delivery_due") and not a.qualifier and a.normalized != b.normalized:
         return ""
     if a.attribute == "date" and any(len(value) != 10 for value in (a.normalized, b.normalized)):
         return "partial" if a.normalized == b.normalized else ""

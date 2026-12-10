@@ -1,3 +1,4 @@
+import { TextBlocks } from '../professional/studio-content'
 import { useCallback, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -32,24 +33,6 @@ const questions = [
 ]
 const small = 'button button-outline button-small'
 
-function Markdown({ text }: { text: string }) {
-  return <>{text.trim().split(/\n\s*\n/).map((block, index) => {
-    const lines = block.split('\n')
-    if (lines.length === 1 && /^\*\*.+\*\*$/.test(block)) return <h3 key={index}>{block.slice(2, -2)}</h3>
-    if (/^#{1,4}\s/.test(block) && lines.length === 1) return <h3 key={index}>{block.replace(/^#{1,4}\s/, '')}</h3>
-    if (lines.every(line => /^\d+\.\s/.test(line))) return <ol key={index} className="aid-ordered">
-      {lines.map((line, i) => <li key={i}>{line.replace(/^\d+\.\s/, '')}</li>)}</ol>
-    if (lines.every(line => /^[-*]\s/.test(line))) return <ul key={index} className="aid-list">
-      {lines.map((line, i) => <li key={i}>{line.slice(2)}</li>)}</ul>
-    if (lines.length > 2 && lines.every(line => line.startsWith('|')) && /^[| :\s-]+$/.test(lines[1])) {
-      const cell = (line: string) => line.replace(/^\||\|$/g, '').split('|').map(item => item.trim())
-      return <div className="aid-table" key={index}><table><thead><tr>{cell(lines[0]).map((item, i) => <th scope="col" key={i}>{item}</th>)}</tr></thead>
-        <tbody>{lines.slice(2).map((line, i) => <tr key={i}>{cell(line).map((item, j) => <td key={j}>{item}</td>)}</tr>)}</tbody></table></div>
-    }
-    return <p key={index} className="aid-text">{block}</p>
-  })}</>
-}
-
 function Answer({ turn, retry, stop, busy }: { turn: Turn; retry: () => void; stop: () => void; busy: boolean }) {
   const [copy, setCopy] = useState('')
   if (turn.status === 'pending') return <div className="aid-reply"><p>Preparing a reply…</p><button className={small} onClick={stop}>Stop</button></div>
@@ -59,7 +42,7 @@ function Answer({ turn, retry, stop, busy }: { turn: Turn; retry: () => void; st
   return <article className={'aid-reply chat-answer ' + (result.priority === 'urgent' ? 'aid-urgent' : '')}>
     <p className="chat-answer-meta"><MessageSquare size={16} aria-hidden="true" />{result.mode === 'gemini-assisted' ? 'Gemini-assisted organization of verified guidance'
       : result.mode === 'local-fallback' ? 'Local guidance · Gemini unavailable' : 'Local legal guidance'}</p>
-    <div lang={result.language === 'hinglish' ? 'hi-Latn' : result.language}><Markdown text={result.text ?? ''} /></div>
+    <div lang={result.language === 'hinglish' ? 'hi-Latn' : result.language}><TextBlocks text={result.text ?? ''} /></div>
     <Coverage items={result.components} />
     <div className="chat-actions"><SourcePanel sources={result.sources ?? []} /><button className="chat-tool" type="button" onClick={async () => {
       try { await copyAnswer(result.text ?? ''); setCopy('Copied.') }

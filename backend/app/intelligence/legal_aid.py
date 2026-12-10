@@ -8,10 +8,10 @@ from pydantic import BaseModel, Field
 from ..documents.decoder import AMOUNT
 from ..legal.sources import checked_passage
 from .interview import URGENT
-from .aid_answers import complaint, missing_answer, opening_answer, technical_answer, words
+from .aid_answers import EVIDENCE_TASKS, complaint, evidence_question, limited_account_answer, missing_answer, opening_answer, technical_answer, words
 from .conversation import NEW_EVIDENCE, explicit_topic, memory_for, plan_for
 from .legal_intent import referenced_sections
-from .matter import identify_matter
+from .matter import PARCEL_CONTENTS, TRANSIT, identify_matter
 from .preparation import locate
 from .provider import GenerationUnavailable
 from .resolution.legal import TOPICS, citation, legal_material, references
@@ -139,7 +139,6 @@ BLOCKS = {item.key: item for item in (
           "Affidavit ek written statement hai jise sach hone ki formal oath ya affirmation ke saath diya jata hai. Required format authority se confirm karein."),
 )}
 
-RENT = re.compile(r"landlord|security deposit|deposit refund|makaan|kiray|kiraye|मकान|किराय|भाडे|घरमालक|ठेव", re.I)
 CONSUMER = re.compile(r"warranty|consumer|laptop|charging|defective|refund for|वारंटी|उपभोक्ता|वॉरंटी|ग्राहक|खराब", re.I)
 DAMAGE = re.compile(r"damag|repair|paint|टूट|नुकसान|नुकसानी|दुरुस्ती", re.I)
 AGREEMENT = re.compile(r"agreement|lease|समझौत|करार|rent deed", re.I)
@@ -167,8 +166,6 @@ def language_for(text, preference, previous):
 def topic_for(text):
     if topic := explicit_topic(text):
         return topic
-    if RENT.search(text):
-        return "rental"
     if CONSUMER.search(text):
         return "consumer"
     inferred = identify_matter(text).key
@@ -201,6 +198,7 @@ def verified_fraud(retrieval):
 
 
 def respond(retrieval, gemini, setting, history, preference):
+    from .periods import period_calculation
     latest = history[-1]["question"]
     previous = next((item["response"].get("language") for item in reversed(history[:-1]) if item["response"].get("language")), "")
     language = language_for(latest, preference, previous)
@@ -208,6 +206,7 @@ def respond(retrieval, gemini, setting, history, preference):
     topic, requested = plan.topic, plan.requested
     memory = memory_for(plan)
     evidence = "\n".join(item["question"] for item in plan.history)[-12000:]
+    matter = identify_matter(evidence)
     report_status = memory["documents"].get("provider_report", {}).get("state")
     independent = memory["documents"].get("independent_report", {}).get("state") == "reported"
     report = report_status == "reported" or independent
@@ -232,11 +231,24 @@ def respond(retrieval, gemini, setting, history, preference):
         from .criminal_procedure import complaint_comparison
         lead, extra_sources = complaint_comparison(retrieval, evidence, language)
         keys = []
+    elif topic in ("insurance", "banking"):
+        from ..legal.grievances import grievance_sources
+        lead = words(language, "Keep the policy or account reference, the disputed decision or debit, and the dated reply. Ask the provider to identify the term or transaction supporting its decision in writing.", "पॉलिसी या खाते का संदर्भ, विवादित निर्णय या डेबिट और दिनांकित उत्तर रखें। आधार लिखित रूप में माँगें।", "पॉलिसी किंवा खाते संदर्भ, विवादित निर्णय किंवा डेबिट आणि दिनांकित उत्तर जपा. निर्णयाचा आधार लेखी मागा.", "Policy ya account reference, disputed decision ya debit aur dated reply rakhein. Faisle ka basis likhit mein maangein.")
+        extra_sources = grievance_sources(retrieval, topic)
+        if extra_sources and language == "en":
+            lead += (" Address the written grievance to the insurer’s grievance redressal officer and keep its dated acknowledgement."
+                     if topic == "insurance" else " If the bank's response is unsatisfactory, check the RBI Ombudsman eligibility and prior-complaint requirements against the linked scheme guidance.")
+        keys = [] if extra_sources else ["coverage"]
+        if topic == "insurance" and re.search(r"(?:clause|policy|page|schedule)", latest, re.I):
+            lead = words(language, "Request the full policy wording, schedule and endorsements that applied on the date of the claim. Ask the insurer to mark the exact clause it relied on and supply the dated decision. Compare its copy with yours.",
+                         "दावे की तारीख पर लागू पूरी पॉलिसी, अनुसूची और संशोधन माँगें। बीमाकर्ता से निर्णय में इस्तेमाल की गई धारा चिह्नित करके देने को कहें। दोनों प्रतियाँ मिलाएँ।",
+                         "दाव्याच्या तारखेला लागू असलेली संपूर्ण पॉलिसी, अनुसूची व दुरुस्त्या मागा. निर्णयासाठी वापरलेले कलम दाखवण्यास सांगा. दोन्ही प्रती जुळवा.",
+                         "Claim ki date par applicable full policy, schedule aur endorsements maangein. Insurer se exact clause mark karwa kar copies compare karein.") + " " + lead
     elif topic in ("financial", "foreign", "employment", "family", "unsupported"):
         keys = ["coverage", "aid"]
     elif topic == "consumer":
         filing = bool(requested & {"filing", "forum"} or re.search(r"\b(?:commission|e-jagriti|file|filing|consumer complaint)\b|आयोग|दाखिल", latest, re.I))
-        warranty = bool(re.search(r"warranty|laptop|charg(?:er|ing)|defect|वारंटी|वॉरंटी", evidence, re.I))
+        warranty = matter.key == "warranty" or (matter.key != "consumer" and bool(re.search(r"वारंटी|वॉरंटी", evidence)))
         keys = ["consumer" if warranty else "purchase"]
         if not material.get("repair"):
             keys.append("coverage")
@@ -261,7 +273,7 @@ def respond(retrieval, gemini, setting, history, preference):
             elif "proof" in requested and re.search(r"visual|external|internal|inspection", latest, re.I):
                 keys = ["consumer", "consumer_records"]
         else:
-            lead = opening_answer(memory, language)
+            lead = opening_answer(memory, language) if warranty else ""
             if warranty and not filing and not plan.detailed:
                 keys = [key for key in keys if key not in ("consumer", "commission")]
         if requested & {"rights", "remedy"} and "remedies" not in keys and "draft" not in requested:
@@ -290,9 +302,24 @@ def respond(retrieval, gemini, setting, history, preference):
             keys.append("rent_location")
     else:
         keys = ["preserve"] if re.search(r"\b(documents?|evidence|records?)\b|दस्तावेज|कागदपत्र", latest, re.I) else ["coverage", "preserve", "aid"]
+    handling = evidence_question(latest, language) if priority == "ordinary" else ""
+    match_task = getattr(retrieval, "local_guidance_match", None)
+    if (not handling and match_task and priority == "ordinary" and language == "en" and not lead
+            and not requested.intersection({"draft", "forum", "filing", "time"}) and not referenced_sections(latest)):
+        task = match_task(latest, tuple(EVIDENCE_TASKS.values()))
+        if task is not None:
+            handling = evidence_question(latest, language, tuple(EVIDENCE_TASKS)[task])
+    if handling:
+        lead = "\n\n".join(filter(None, (handling, lead)))
+        keys = [key for key in keys if key not in {"preserve", "coverage", "aid", "purchase", "consumer_records"}]
+    elif priority == "ordinary" and not lead and keys and set(keys) <= {"coverage", "preserve", "aid"}:
+        if handling := limited_account_answer(latest, language):
+            lead = handling
+            keys = [key for key in keys if key == "coverage"]
     cited = referenced_sections(latest)
-    unverified = bool(cited and (topic in ("consumer", "rental", "contract")) and not all(
-        any(T.source == ({"consumer": "consumer-act", "rental": "mh-rent", "contract": "contract"}[topic]) and T.section == number and not sub
+    act = {"consumer": "consumer-act", "rental": "mh-rent", "contract": "contract"}.get(topic)
+    unverified = bool(cited and topic != "criminal" and not all(
+        any(T.source == act and T.section == number and not sub
             for T in TOPICS.values()) for number, sub in cited))
     if priority == "ordinary" and unverified:
         keys, extra_sources = ["coverage"], []
@@ -313,11 +340,12 @@ def respond(retrieval, gemini, setting, history, preference):
     keys = [key for key in dict.fromkeys(keys) if key == "fraud" or all(material.get(topic_key) for topic_key in BLOCKS[key].topics)]
     if keys == ["consumer", "consumer_records", "diagnosis_question"]:
         keys.insert(1, "coverage")
-    mode = "local"
+    mode, fallback_reason = "local", ""
     provider_eligible = (priority == "ordinary" and len(keys) >= 3 and setting.environment != "production"
                          and all(item["fictional"] and sha256(item["question"].encode()).hexdigest() in FICTIONAL_DEMO_QUESTIONS for item in history))
     if provider_eligible and not gemini.available:
         mode = "local-fallback"
+        fallback_reason = "Provider is unconfigured."
     elif provider_eligible:
         try:
             selected = gemini.generate(
@@ -332,8 +360,10 @@ def respond(retrieval, gemini, setting, history, preference):
                 mode = "gemini-assisted"
             else:
                 mode = "local-fallback"
-        except GenerationUnavailable:
+                fallback_reason = "The selected option could not be validated."
+        except GenerationUnavailable as error:
             mode = "local-fallback"
+            fallback_reason = str(error)
     sources = {item.id: item.model_dump(mode="json") for key in keys for item in references(material, *BLOCKS[key].topics) if key != "fraud"}
     if "fraud" in keys:
         sources.update({item["id"]: item for item in fraud_sources})
@@ -351,8 +381,29 @@ def respond(retrieval, gemini, setting, history, preference):
         blocks.append(words(language, "I need the relevant dispute and the desired outcome to prepare correspondence.",
                             "पत्र का मसौदा बनाने के लिए विवाद और अपेक्षित समाधान बताएँ।", "पत्राचा मसुदा तयार करण्यासाठी वाद आणि अपेक्षित उपाय सांगा.",
                             "Draft ke liye dispute aur desired result batayein."))
-    parts = list(dict.fromkeys(filter(None, (lead, *blocks, draft))))
+    calculation = period_calculation(evidence, topic) if priority == "ordinary" else ""
+    if calculation:
+        premise = words(language, "If each outstanding month was unpaid in full", "यदि हर बकाया महीने का पूरा वेतन बाकी है", "प्रत्येक महिन्याचा पूर्ण पगार बाकी असल्यास", "Agar har mahine ki poori salary baaki hai") if topic == "employment" else words(language, "Possible refund request assuming equal monthly fees. Check the agreed refund terms", "समान मासिक शुल्क मानकर संभावित वापसी की माँग। वापसी की शर्तें जाँचें", "समान मासिक शुल्क गृहीत धरून संभाव्य परताव्याची मागणी. परताव्याच्या अटी तपासा", "Barabar monthly fees maan kar possible refund. Refund terms check karein")
+        calculation = premise + " — " + calculation
+    if priority == "ordinary" and not draft and not unverified:
+        specific = ""
+        if topic == "employment":
+            specific = words(language, "List each pay period, agreed pay, credits received and balance. Compare the entries with payslips and bank credits before asking payroll for a dated reconciliation.", "हर महीने का तय वेतन, मिली राशि और बाकी रकम लिखें। वेतन पर्ची और बैंक रिकॉर्ड से मिलाकर लिखित हिसाब माँगें।", "प्रत्येक महिन्याचा ठरलेला पगार, जमा रक्कम आणि बाकी लिहा. पगारपत्रे आणि बँक नोंदी जुळवून लेखी हिशेब मागा.", "Har mahine ki salary, bank credit aur baaki rakam likhein. Payslip se milakar payroll se written hisaab maangein.")
+        elif topic == "consumer" and matter.subtype == "Order fulfilment dispute" and TRANSIT.search(evidence):
+            specific = words(language, "A dispatch entry records shipment. To establish delivery or transit loss, compare the tracking scans, recipient acknowledgement, carrier incident record and the seller's delivery terms. A product warranty by itself does not establish responsibility for a lost shipment.", "प्रेषण का रिकॉर्ड सामान भेजने की सूचना देता है। प्राप्ति या रास्ते में नुकसान के लिए ट्रैकिंग, प्राप्ति की पुष्टि और विक्रेता की शर्तें मिलाएँ।", "रवानगीची नोंद माल पाठवल्याचे दर्शवते. वितरण किंवा वाहतुकीतील नुकसान तपासण्यासाठी ट्रॅकिंग, पोच आणि विक्रेत्याच्या अटी जुळवा.", "Dispatch entry se shipment pata chalta hai. Delivery ya transit loss ke liye tracking, recipient acknowledgement aur seller ki terms compare karein.")
+        elif topic == "consumer" and matter.subtype == "Order fulfilment dispute" and not PARCEL_CONTENTS.search(evidence):
+            specific = words(language, "Compare the promised delivery date with the carrier's latest tracking entry. Ask the seller for proof of delivery or a revised date. If you requested a refund, keep the dated request and ask when and how the seller will respond.", "तय डिलीवरी तारीख और ट्रैकिंग रिकॉर्ड मिलाएँ। विक्रेता से प्राप्ति का प्रमाण या नई तारीख माँगें। धनवापसी के अनुरोध और उत्तर की प्रति रखें।", "ठरलेली वितरण तारीख व वाहतूक नोंद जुळवा. विक्रेत्याकडे पोच किंवा नवीन तारीख मागा. परताव्याची मागणी आणि उत्तर जपा.", "Promised delivery date aur tracking compare karein. Seller se delivery proof ya revised date maangein. Refund request aur reply ki dated copy rakhein.")
+        elif topic == "consumer" and matter.subtype == "Order fulfilment dispute":
+            specific = words(language, "Compare what was ordered with what actually arrived. Keep the original order, delivery record and dated complaint together. If you recorded the opening, preserve the original video and packaging. Ask the seller for its dispatch record and a written resolution.", "ऑर्डर और मिली वस्तु का मिलान करें। ऑर्डर, डिलीवरी और शिकायत के रिकॉर्ड साथ रखें। पैकेट खोलने का वीडियो है तो मूल प्रति सँभालें और विक्रेता से लिखित समाधान माँगें।", "ऑर्डर आणि प्रत्यक्ष आलेली वस्तू जुळवा. ऑर्डर, वितरणाची नोंद व तक्रार एकत्र ठेवा. पार्सल उघडतानाचा व्हिडिओ असल्यास मूळ प्रत जपा. विक्रेत्याकडे लेखी उत्तर मागा.", "Order aur mili hui cheez compare karein. Delivery record, original unboxing video aur complaint sambhalein. Seller se dispatch record aur written resolution maangein.")
+        elif topic == "consumer" and matter.subtype == "Interrupted education or training service":
+            specific = words(language, "Compare the enrolment terms with the instruction actually provided. Ask the institute for its closure date, an itemized fee statement and its written reason for retaining any fees. Other students can document their own payments and attendance separately.", "प्रवेश की शर्तें और हुई कक्षाएँ मिलाएँ। संस्था से बंद होने की तारीख, शुल्क का हिसाब और शुल्क रोकने का लिखित कारण माँगें।", "प्रवेशाच्या अटी आणि झालेल्या शिकवणीची तुलना करा. संस्थेकडे बंद झाल्याची तारीख, शुल्काचा हिशेब आणि शुल्क रोखण्याचे कारण लेखी मागा.", "Enrolment terms aur hui classes compare karein. Institute se closure date, fee breakup aur refund rokne ka written reason maangein.")
+        elif topic == "consumer" and matter.subtype == "Equipment hire dispute":
+            specific = words(language, "Compare the hire terms and the condition recorded at collection and return. Ask the shop for its inspection record, repair invoice and an itemized calculation before agreeing to a deposit deduction.", "किराये की शर्तें और सामान लेते व लौटाते समय उसकी हालत मिलाएँ। कटौती मानने से पहले जाँच रिपोर्ट, मरम्मत का बिल और हिसाब माँगें।", "भाड्याच्या अटी व वस्तू घेताना आणि परत करताना नोंदलेली स्थिती जुळवा. कपात मान्य करण्यापूर्वी तपासणीची नोंद, दुरुस्तीचे बिल व हिशेब मागा.", "Hire terms aur pickup aur return par item ki condition compare karein. Deposit deduction ke liye inspection record, repair bill aur breakup maangein.")
+        if specific:
+            lead = "\n\n".join(filter(None, (lead, specific) if handling else (specific, lead)))
+            blocks = [body for key, body in zip(keys, blocks) if key not in ("purchase", "preserve")] + blocks[len(keys):]
+    parts = list(dict.fromkeys(filter(None, (calculation, lead, *blocks, draft))))
     return {"text": "\n\n".join(parts or [BLOCKS["coverage"].localized(language)]), "sources": list(sources.values()),
-            "language": language, "mode": mode, "priority": priority, "topic": topic, "context": memory,
+            "language": language, "mode": mode, "fallback_reason": fallback_reason, "priority": priority, "topic": topic, "context": memory,
             "draft": draft, "components": [{"id": key, "status": "answered" if covered.get(key) and not unverified and priority == "ordinary" else "limited"}
                                             for key in sorted(requested)]}

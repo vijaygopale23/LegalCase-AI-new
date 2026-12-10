@@ -37,12 +37,12 @@
 .inquiry-map-canvas .inquiry-map-node { color: white; border: 1px solid #ffffff44; border-radius: 11px; box-shadow: 0 4px 14px #22385126; }
 .inquiry-map-canvas .inquiry-map-node.selected { outline: 4px solid #5b7bd1; outline-offset: 4px; }
 .pro-graph-card { display: flex; align-items: center; gap: 9px; width: 100%; height: 100%; padding: 9px 12px; font-size: 16px; line-height: 1.25; font-weight: 700; }
-.pro-graph-root .pro-graph-card { font-size: 17px; font-weight: 800; }
+.pro-graph-root .pro-graph-card { font-size: 16px; font-weight: 700; }
 .react-flow__node.pro-graph-root { outline: 4px double #d8ddff; box-shadow: 0 6px 17px #24347555; }
 .react-flow__node.inquiry-map-node.selected { outline: 3px solid #466da3; outline-offset: 3px; }
 .pro-graph-card svg { flex-shrink: 0; }
 .pro-graph-card > span { min-width: 0; }
-.pro-graph-card > span > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pro-graph-card > span > span { display: block; font: bold 16px/20px Arial, sans-serif; white-space: pre; }
 .pro-graph-card .react-flow__handle { opacity: 0; pointer-events: none; }
 .pro-graph-related { display: grid; gap: 6px; margin-block: 6px; }
 .pro-graph-related button { text-align: left; }

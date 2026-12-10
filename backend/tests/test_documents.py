@@ -128,6 +128,23 @@ def test_upload_validation_limits_and_case_cleanup(client):
         assert not db.scalars(select(FileDeletion)).all()
 
 
+def test_corrupt_and_long_uploads_and_duplicate_record_lifecycle(client):
+    path = signed_in_case(client)
+    original = b"Fictional receipt. INR 900."
+    first = upload(client, path, "receipt.txt", original)
+    second = upload(client, path, "copy.txt", original)
+    assert first.status_code == second.status_code == 201
+    assert first.json()["id"] != second.json()["id"]
+    assert upload(client, path, "damaged.docx", b"PK\x03\x04" + b"fictional broken archive").status_code == 422
+    oversized = b"Fictional report entry.\n" * 1501
+    rejected = upload(client, path, "long.txt", oversized)
+    assert rejected.status_code == 422
+    assert "1,500 lines" in rejected.json()["detail"]
+    assert len(client.get(path + "/documents").json()) == 2
+    assert client.delete(path + "/documents/" + first.json()["id"]).status_code == 204
+    assert client.get(path + "/documents/" + second.json()["id"] + "/download").content == original
+
+
 def test_document_permission_inherits_case_and_checks_document_case(client):
     path = signed_in_case(client)
     own_other = "/api/cases/" + create_case(client)["id"]

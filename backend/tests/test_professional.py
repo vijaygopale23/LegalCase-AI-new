@@ -1,10 +1,12 @@
 from pathlib import Path
 import os
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app.documents.professional import classify, judgment
 from backend.app.main import create_app
 from backend.tests.test_collaboration import accounts
 from backend.tests.test_documents import upload
@@ -114,6 +116,31 @@ def test_scope_blocks_private_documents_and_new_analysis(client):
     assert client.get(path + "/documents/" + private["id"]).status_code == 404
     assert client.delete(path).status_code == 403
     assert client.delete(path + "/documents/" + shared["id"]).status_code == 403
+
+
+def test_consolidated_caption_and_appellate_disposition():
+    caption = "\n".join([
+        "IN THE SUPREME COURT OF INDIA", "CIVIL APPELLATE JURISDICTION",
+        "CIVIL APPEAL NO. 1200 OF 2020", "Example Products Ltd.", "\ufffdAppellant",
+        "Versus", "Example Consumer", "\ufffdRespondent",
+        "WITH", "CIVIL APPEAL NO. 1201 OF 2020", "Example Products Ltd.", "\ufffdAppellant",
+        "Versus", "Another Consumer", "\ufffdRespondent", "REPORTABLE",
+        "J U D G M E N T", "1. The appellant submitted that the earlier award should be reduced.",
+    ])
+    result = ("2. We also reject the submission that the earlier award lacked a basis.\n"
+              "3. The Civil Appeals are accordingly dismissed, and the Final Judgment and Order dated "
+              "1 January 2020 passed by the National Commission is affirmed.")
+    pages = [SimpleNamespace(id=f"p{i}", position=i, kind="page", method="text", text=body)
+             for i, body in enumerate((caption, result), 1)]
+    assert classify(caption.splitlines()) == "judgment"
+    findings = judgment(SimpleNamespace(id="synthetic", original_name="fictional.pdf", sha256=""), pages, "judgment")
+    assert {row.value for row in findings if row.label == "Case number"} == {
+        "CIVIL APPEAL NO. 1200 OF 2020", "CIVIL APPEAL NO. 1201 OF 2020",
+    }
+    assert any(row.group == "Parties and roles" and row.value == "Another Consumer" for row in findings)
+    assert any(row.group == "Court reasoning" and row.source.locator.endswith("Paragraph 2") for row in findings)
+    disposition = next(row for row in findings if row.label == "Final disposition")
+    assert disposition.source.locator.endswith("Paragraph 3") and "is affirmed" in disposition.value
 
 
 def test_official_supreme_court_document_analysis(client):

@@ -8,6 +8,20 @@ PRODUCT = re.compile(r"\b(laptop|mobile phone|phone|tablet|washing machine|refri
 DEFECT = re.compile(r"\b(?:defect\w*|fault\w*|stopped working|not working|shut(?:ting)? down|charging problems?|broke|broken|overheat\w*|leak\w*)\b", re.I)
 WARRANTY = re.compile(r"\b(?:warranty|guarantee|service cent(?:re|er)s?)\b", re.I)
 PURCHASE = re.compile(r"\b(?:purchased?|bought|ordered|paid for)\b", re.I)
+DELIVERY = re.compile(r"\b(?:non[ -]delivery|undelivered|never (?:arrived|delivered)|not delivered|(?:goods|order|parcel|package|item|shipment) (?:was |were )?not received|delivery (?:deadline|promis\w*|overdue)|promised delivery|empty (?:box|parcel|package)|(?:box|parcel|package) (?:was |arrived )?empty)\b|खाली (?:डिब्बा|डब्बा|खोका)|रिकाम[ाे] (?:खोक[ेा]|पाकीट|बॉक्स)", re.I)
+COURSE = re.compile(r"\b(?:course|tuition|coaching|training program(?:me)?|classes)\b", re.I)
+INTERRUPTED = re.compile(r"\b(?:clos(?:ed|ure)|shut down|cancel\w*|discontinued|suspended|stopped|refund|non.refundable|band ho gayi)\b", re.I)
+PARCEL_CONTENTS = re.compile(r"\b(?:empty (?:box|parcel|package)|(?:box|parcel|package) (?:was |arrived )?empty|wrong item|delivered only|partial delivery|unboxing)\b|(?:पार्सल|पैकेट) खाली|खाली (?:डिब्बा|डब्बा|खोका)|रिकाम[ाे] (?:खोक[ेा]|पाकीट|बॉक्स)", re.I)
+TRANSIT = re.compile(r"\b(?:stolen|lost|damaged) (?:during|in) transit\b|\b(?:dispatch date|proof of delivery|delivery acknowledgement)\b", re.I)
+
+
+def order_dispute(text):
+    return bool(PARCEL_CONTENTS.search(text) or TRANSIT.search(text) or DELIVERY.search(text) and (
+        PURCHASE.search(text) or re.search(r"seller|retailer|invoice|parcel|order|delivery|empty box|खरेदी|ऑर्डर", text, re.I)))
+
+
+def equipment_hire(text):
+    return bool(re.search(r"\b(?:rent(?:ed|ing)|hir(?:ed|ing))\s+(?:an?\s+|the\s+)?(?:projector|equipment|bike|car|camera|vehicle|tools?|machine|bicycle)\b", text, re.I))
 
 
 @dataclass(frozen=True)
@@ -20,6 +34,12 @@ class Matter:
 
 
 def identify_matter(text: str) -> Matter:
+    if COURSE.search(text) and INTERRUPTED.search(text):
+        return Matter("consumer", "Consumer", "Interrupted education or training service", "Course fees and interrupted instruction")
+    if order_dispute(text):
+        return Matter("consumer", "Consumer", "Order fulfilment dispute", "Order delivery and refund dispute")
+    if equipment_hire(text):
+        return Matter("consumer", "Consumer", "Equipment hire dispute", "Hired equipment and charges")
     purchase = bool(PURCHASE.search(text) and PRODUCT.search(text))
     rental = bool(RENTAL.search(text) and DEPOSIT.search(text))
     warranty = bool(WARRANTY.search(text) or purchase and DEFECT.search(text))

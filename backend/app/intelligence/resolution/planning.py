@@ -29,11 +29,12 @@ class Matter:
     purchase_date: str = ""
     amount_disputed: bool = False
     paid_confirmed: bool = False
+    warranty: bool = False
     gap_actions: list[str] = field(default_factory=list)
 
     @property
     def needs_diagnostics(self) -> bool:
-        return self.kind == "consumer" and (self.contested or self.diagnostic_requested or self.has("job"))
+        return self.warranty and (self.contested or self.diagnostic_requested or self.has("job"))
 
     def has(self, name: str) -> bool:
         return bool(self.evidence.get(name))
@@ -211,7 +212,7 @@ def message_details(matter: Matter, preference: Preference, label: str, alternat
         reported += f" The reported location is {matter.location}."
     claimed = (f" I am requesting {format_amount(preference.amount)}. My basis is {preference.justification.strip().rstrip('.')}."
                if preference.amount else "")
-    recipient = matter.seller or ("Warranty or service team" if matter.kind == "consumer" else
+    recipient = matter.seller or ("Customer service team" if matter.kind == "consumer" else
                                   "Landlord or property manager" if matter.kind == "rental" else "[recipient]")
     remedy = f"I request {label[:1].lower() + label[1:]}.{claimed}"
     if alternatives:
@@ -227,7 +228,7 @@ def message_details(matter: Matter, preference: Preference, label: str, alternat
             "dated handover records and any repair invoices or condition photographs. Please confirm the amount and date of any proposed refund."
             "\n\nPlease reply in writing. Thank you.")
     complaint = (reported + "\n\n" + ("The company has referred to possible physical damage; I request the evidence supporting that position.\n\n"
-                if matter.kind == "consumer" and matter.contested else "") + remedy +
+                if matter.warranty and matter.contested else "") + remedy +
                 "\n\nAvailable records: [Attach the relevant records and describe any earlier request and response.]\n"
                 "[Confirm the recipient, dates and amounts before sending or filing.]")
     return tech, rent, complaint
@@ -261,10 +262,13 @@ def roadmap(matter: Matter, legal: dict, progress: dict, preference: Preference,
             step.automatic = False
         steps.append(step)
 
-    if matter.kind == "consumer":
+    if matter.warranty:
         checks = [("invoice", "Organize purchase invoice"), ("job", "Organize service records"),
                   ("correspondence", "Preserve correspondence"), ("warranty", "Review complete warranty terms")]
         prep_docs = ["Purchase invoice", "Service job sheets", "Warranty terms and written responses"]
+    elif matter.kind == "consumer":
+        checks = [("invoice", "Check transaction terms"), ("bank", "Confirm payment"), ("correspondence", "Review the request and response")]
+        prep_docs = ["Order or service agreement", "Receipt or payment reference", "Dated correspondence"]
     elif matter.kind == "rental":
         checks = [("agreement", "Read the agreement and refund conditions"), ("deposit", "Verify deposit payment"),
                   ("handover", "Match the key handover record")]

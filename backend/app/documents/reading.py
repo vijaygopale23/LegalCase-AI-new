@@ -188,6 +188,13 @@ def read_document(document_id: str, title: str, passages: list[PassageView]) -> 
                 if len(values) != 1:
                     continue
                 value = values[0]
+            elif key == "purchase_date":
+                # Limit the date to the purchase clause, before delivery or later correspondence.
+                clause = re.split(r"\b(?:deliver\w*|deadline|promised|dispatch\w*|refund|warranty)\b|[;\n]", source.quote[match.end():], maxsplit=1, flags=re.I)[0]
+                token = DATE.search(clause)
+                if not token:
+                    continue
+                value = token[0]
             else:
                 value = token[0] if token else match[1].strip() if key in VALUE_ONLY else source.quote
             if key.endswith(("_date", "_amount")) and not token:
@@ -200,7 +207,7 @@ def read_document(document_id: str, title: str, passages: list[PassageView]) -> 
                 break
     present = {item.key for item in findings}
     missing = [FIELDS[key][0] for key in REQUIRED.get(kind, ()) if key not in present]
-    if kind == "invoice" and not re.search(r"exclusions?|limited warranty covers", body, re.I):
+    if kind == "invoice" and re.search(r"\bwarranty\b", body, re.I) and not re.search(r"exclusions?|limited warranty covers", body, re.I):
         missing.append("Complete manufacturer’s warranty terms")
     if kind == "diagnosis" and "technical_conclusion" in present:
         missing = [label for label in missing if label != FIELDS["observations"][0]]

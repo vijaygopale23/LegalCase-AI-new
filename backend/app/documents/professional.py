@@ -99,9 +99,10 @@ class ProfessionalFile(BaseModel):
 
 def classify(lines):
     header = "\n".join(lines[:16])
+    caption = "\n".join(lines[:48])
     full = "\n".join(lines[:90])
     courtroom = re.search(COURT, header, re.I) and (re.search(CASE, header, re.I) or re.search(r"appellant|petitioner|coram", header, re.I))
-    if courtroom and re.search(r"(?:^|\n)\s*(?:j\s*u\s*d\s*g\s*e\s*m\s*e\s*n\s*t|j\s*u\s*d\s*g\s*m\s*e\s*n\s*t)\s*(?:\n|$)", header, re.I):
+    if courtroom and re.search(r"(?:^|\n)\s*(?:j\s*u\s*d\s*g\s*e\s*m\s*e\s*n\s*t|j\s*u\s*d\s*g\s*m\s*e\s*n\s*t)\s*(?:\n|$)", caption, re.I):
         return "judgment"
     if courtroom and re.search(r"(?:^|\n)\s*(?:o\s*r\s*d\s*e\s*r|judgment and order)\s*(?:\n|$)", header, re.I):
         return "order"
@@ -151,10 +152,14 @@ def judgment(doc, passages, kind):
     cases = [(p, clean_page(p.text)) for p in passages]
     compact = " ".join(header.split())
     court = re.search(r"\bIN THE (" + COURT.replace("{2,50}", "{2,50}?") + r")(?=\s+(?:CIVIL|CRIMINAL|APPELLATE|ORIGINAL|WRIT)|$)", compact, re.I)
-    for label, match in (("Court", court), ("Case number", re.search(CASE, compact, re.I)), ("Citation", re.search(NEUTRAL, compact))):
+    for label, match in (("Court", court), ("Citation", re.search(NEUTRAL, compact))):
         if match:
             append(findings, doc, first, "Identification", label, match[1] if label == "Court" else match[0], "Court record")
-    for match in re.finditer(r"(?m)^[ \t]*([A-Z][A-Z0-9 &.,'’-]{5,100}?)[ \t\n]*[.…]+[ \t]*(APPELLANT|RESPONDENT|PETITIONER|COMPLAINANT)(?:\(S\))?", header):
+    caption = re.split(r"(?im)^\s*j\s*u\s*d\s*g\s*(?:e\s*)?m\s*e\s*n\s*t\s*$", header, maxsplit=1)[0]
+    for match in re.finditer(CASE, " ".join(caption.split()), re.I):
+        append(findings, doc, first, "Identification", "Case number", match[0], "Court record")
+    caption_names = r"(?m)^[ \t]*([A-Za-z][A-Za-z0-9 &.,'’-]{5,100}?)[ \t\n]*(?:[.…]+|\ufffd)[ \t]*(appellant|respondent|petitioner|complainant)(?:\(s\))?"
+    for match in re.finditer(caption_names, caption, re.I):
         append(findings, doc, first, "Parties and roles", match[2].title(), match[1].strip(), "Procedural role")
     tail, last = cases[-1]
     date = re.search(r"(?im)^\s*(?:dated\s*[:\-]\s*|)([A-Z]{3,9}\s+\d{1,2},\s+\d{4})[.\s]*$", last)
@@ -199,7 +204,13 @@ def judgment(doc, passages, kind):
             role = re.search(r"\b(complainant|appellant|respondent|petitioner|plaintiff|defendant)\b", part, re.I)
             if re.search(r"respondent.{0,25}complainant", part, re.I):
                 append(findings, doc, passage, "Parties and roles", "Original and appellate role", raw_part.strip(), "Court record", number)
-            if section == "procedural history" or procedure and not submission and not quoted:
+            disposition = re.match(r"^(?:the\s+)?(?:present\s+|civil\s+|criminal\s+)*(?:appeals?|petitions?|suits?)\s+(?:is|are|stands?)\s+(?:accordingly\s+|hereby\s+)?(?:allowed|dismissed|disposed)\b", part, re.I)
+            court_finding = re.match(r"^we\s+(?:(?:also|therefore|accordingly)\s+)?(?:hold|find|conclude|reject|uphold|consider|agree)\b", part, re.I)
+            if is_terminal and disposition and not quoted and not submission and section != "procedural history":
+                group, label, status = "Operative result", "Final disposition", "Court direction"
+            elif court_finding and not quoted and section not in ("arguments", "submissions", "procedural history"):
+                group, label, status = "Court reasoning", "Possible ratio — verify" if re.match(r"^we hold that", part, re.I) else "Reasoning or finding", "Court reasoning"
+            elif section == "procedural history" or procedure and not submission and not quoted:
                 group, label, status = "Procedural history", "Earlier proceeding", "Prior ruling as reported"
             elif is_terminal and (final or kind == "order" and re.search(r"\b(?:list|adjourn|returnable|next hearing)\b", part, re.I)) and not quoted and not submission:
                 operative = re.search(r"\b(?:appeal|petition|suit|complaint) (?:is |stands |be )?(?:allowed|dismissed|disposed)|(?:allow|dismiss|dispose of) the (?:present )?(?:appeal|petition|suit|complaint)", part, re.I)

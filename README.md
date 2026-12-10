@@ -4,6 +4,8 @@ LegalCase-AI is an academic case management and legal technology project for cit
 
 ## Run on Windows
 
+The [comprehensive QA report](FINAL_QA_REPORT.md) records the tested workflows, answer-quality limitations, and evidence locations. To refresh the two public grievance sources in an existing development installation, run `.\.venv\Scripts\python.exe -m scripts.ingest_legal --download --only bank-grievance --only insurance-grievance` from the project directory.
+
 Install Python 3.11 or later and Node.js 20.19 or later with npm. From the project directory, run the following in PowerShell or Command Prompt.
 
 ```powershell
@@ -38,6 +40,10 @@ Vite proxies `/api` to FastAPI, so the browser uses a single origin. During deve
 | Administrator at `/admin/login` | `admin.demo@example.com` | `LCAI-Admin-Demo-2026!` |
 
 The sample cases, names and enrolment details are fictional. Use the pending demo account to try the verification workflow with the demo administrator.
+
+### Populated browser acceptance accounts
+
+This local development workspace also contains populated citizen and advocate accounts from browser acceptance testing. Their sign-in details and case inventory are in the local `data/final-qa/comprehensive/local-demo-accounts.md` file. Use `.\start.cmd` to open the regular development site. On a fresh installation, the seed commands create the examples above.
 
 ## Provision a separate administrator
 

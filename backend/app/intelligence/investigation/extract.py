@@ -11,6 +11,7 @@ from ..provider import fingerprint
 from .types import Atom, Claim
 
 EVENTS = {
+    "delivery_due": "Promised delivery date", "acknowledgement": "Acknowledgement of earlier request",
     "purchase": "Purchase", "defect": "Reported defect", "service": "Service visit",
     "inspection": "Inspection", "support": "Contact with support", "denial": "Warranty decision",
     "diagnostic_request": "Request for diagnostic findings", "deposit": "Deposit payment",
@@ -20,6 +21,8 @@ EVENTS = {
     "rent": "Rent", "compensation": "Compensation", "remedy": "Requested remedy", "warranty_terms": "Warranty terms",
 }
 PATTERNS = {
+    "acknowledgement": r"(?:confirm\w*|acknowledg\w*).{0,55}(?:refund request|request (?:was|had been) sent|receipt of (?:the )?request)",
+    "delivery_due": r"\b(?:delivery (?:was )?(?:due|deadline|promised|scheduled)|promised delivery|deliver(?:ed|y)? by|agreed delivery date)\b",
     "diagnostic_request": r"(?:requested?|ask(?:ed)?|seeking).{0,42}(?:diagnos\w*|inspection report|supporting evidence)",
     "denial": r"warranty.{0,38}(?:not (?:been )?approved|refus\w*|denied|declin\w*|reject\w*)|(?:not (?:been )?approved|denied|declined|refused|rejected).{0,32}warranty",
     "support": r"(?:contact\w*|wrote|called|emailed|messaged).{0,48}(?:support|manufacturer|customer care)",
@@ -48,6 +51,9 @@ TOKENS = {
     "overheating": r"overheat\w*",
 }
 DURATION = re.compile(r"\b(\d{1,3})[- ](months?|years?)\b", re.I)
+PAID_FOR_GOODS = re.compile(
+    r"\bpaid\b.{0,40}\bfor\s+(?!(?:(?:the|some|an?)\s+)?"
+    r"(?:repairs?|shipping|delivery|labou?r|installation|inspection|office fees?|rent|tax)\b)\w", re.I)
 ONSET = re.compile(r"\b(after|within)\s+(\d{1,4})\s+days?\b", re.I)
 POSSIBLE_DAMAGE = re.compile(r"(?:suspect\w*|possible|alleg\w*|may (?:have|be)|due to|caused by).{0,42}(?:physical|internal|liquid|impact)\s+damage", re.I)
 EXTERNAL_DAMAGE = re.compile(r"\b(?:no|not|without)\b.{0,44}\b(?:visible|external|impact)\b.{0,36}\bdamage\b", re.I)
@@ -104,7 +110,7 @@ def extract(origin: Origin) -> list[Atom]:
     atoms: list[Atom] = []
     text = origin.source.quote
     rental = origin.entity.startswith("deposit")
-    for fragment in SPLIT.split(text):
+    for fragment in re.split(r",?\s+(?:with|and|for)\s+(?=(?:an?\s+)?(?:agreed |promised |scheduled )?delivery (?:date|deadline|due|by))|" + SPLIT.pattern, text, flags=SPLIT.flags):
         fragment = fragment.strip()
         if len(fragment) < 3:
             continue
@@ -136,6 +142,8 @@ def extract(origin: Origin) -> list[Atom]:
         money = monetary_facts(fragment)
         amounts = [value for value, _, _ in money]
         event = next((key for key, pattern in PATTERNS.items() if re.search(pattern, fragment, re.I)), "")
+        if not event and not rental and PAID_FOR_GOODS.search(fragment) and any(not purpose or purpose == "purchase" for _, _, purpose in money):
+            event = "purchase"
         diagnostic = origin.record in ("diagnosis", "technical") and bool(origin.source.document_id)
         if diagnostic and dates and re.search(r"\b(?:(?:examined|examination|test(?:ed|ing)?|inspect\w*|report date)\b|date\s*:)", fragment, re.I):
             event = "diagnosis"

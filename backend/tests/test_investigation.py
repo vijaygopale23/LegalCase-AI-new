@@ -30,6 +30,18 @@ def claim(result, event, attribute, party="Citizen"):
                 and item["claim"]["atom"]["attribute"] == attribute and item["claim"]["atom"]["party"] == party)
 
 
+def test_order_payment_and_later_events_have_distinct_dates(client):
+    citizen(client)
+    path = prepare(client, "I paid INR 25,000 for furniture on 5 November 2026. The delivery deadline was 20 November 2026. "
+                           "On 24 November 2026 I requested a refund. On 27 November 2026 the seller acknowledged the refund request.")
+    assert client.get(path).json()["title"] == "Order delivery and refund dispute"
+    result = evidence(client, path)
+    for event, date in (("purchase", "2026-11-05"), ("delivery_due", "2026-11-20"),
+                        ("refund_request", "2026-11-24"), ("acknowledgement", "2026-11-27")):
+        assert claim(result, event, "date")["claim"]["atom"]["normalized"] == date
+    assert claim(result, "purchase", "amount")["claim"]["atom"]["normalized"] == "INR 25000.00"
+
+
 def test_laptop_claims_support_discrepancy_and_actual_dates(client):
     citizen(client)
     path = prepare(client, LAPTOP)

@@ -25,7 +25,7 @@ from .inquiry_types import ClaimRecord, Comparison, CourtFinding, Event, Inquiry
 from .professional import ReviewState, files_for, identity, professional_title
 from .studio_scope import visible_scope
 
-VERSION = 2
+VERSION = 4
 COURT_GROUPS = (
     "Material background", "Parties and roles", "Party submissions", "Questions addressed", "Procedural history",
     "Legislation discussed", "Court reasoning", "Judicial observations", "Operative result",

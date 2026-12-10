@@ -48,3 +48,7 @@ Supported statutory research remains limited to the registered collection. Quest
 - [Intent selection](../backend/app/intelligence/legal_intent.py), [Legal Aid](../backend/app/intelligence/legal_aid.py), [advocate research](../backend/app/legal/advocate_research.py), [retrieval](../backend/app/legal/retrieval.py), and [professional legal assessment](../backend/app/workbench/inquiry_research.py).
 - [Studio drafting instructions](../backend/app/drafting/advocate_studio.py), [Case Updates](../backend/app/intelligence/case_diff.py), and [professional evidence projections](../backend/app/workbench/inquiry.py).
 - [Regression tests](../backend/tests/test_redevelopment.py), [synthetic fixtures](fixtures.py), [additional labels](redevelopment-labels.json), and [evaluation runner](run.py).
+
+## Comprehensive rerun
+
+The [latest QA report](../FINAL_QA_REPORT.md) records the 104-test backend rerun, subsequent focused regressions, registered-source retrieval, graph and export checks, and qualitative holdout results for both the original implementation and the subsequent repairs.

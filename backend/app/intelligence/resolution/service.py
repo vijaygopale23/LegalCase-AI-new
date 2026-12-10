@@ -121,7 +121,7 @@ def case_inputs(db, case, settings, today, *, files=None, investigation=None):
                         not any(event.status == "disputed" for event in investigation.timeline),
                     source_refs=links, evidence=evidence, seller=field_values.get("seller", ""),
                     invoice_number=field_values.get("reference", ""), purchase_date=field_values.get("purchase_date", ""),
-                    amount_disputed=contested_amount, paid_confirmed=paid_confirmed,
+                    amount_disputed=contested_amount, paid_confirmed=paid_confirmed, warranty=category == "warranty",
                     gap_actions=list(dict.fromkeys(gap.action for gap in investigation.gaps if gap.priority == "Important"))[:3])
     inputs = fingerprint(context.records, context.location, outcome, case.updated_at.isoformat(),
                          [(file.id, file.revision, file.review, file.extraction) for file in files],
@@ -141,7 +141,7 @@ def plan_for(db, case, settings, retrieval, *, files=None, investigation=None) -
                 .where(ResolutionProgress.case_id == case.id).order_by(ResolutionProgress.step_key))}
     legal_basis = {key: [(item.id, item.checksum, item.version, item.retrieved_on.isoformat() if item.retrieved_on else "",
                          fingerprint(item.text)) for item in items] for key, items in legal.items()}
-    key = fingerprint(5, today.isoformat(), inputs, legal_basis, progress, preference.model_dump(mode="json"))
+    key = fingerprint(6, today.isoformat(), inputs, legal_basis, progress, preference.model_dump(mode="json"))
     cached = db.get(ResolutionPlan, case.id)
     if cached and cached.revision == key:
         return Workspace.model_validate(cached.snapshot)

@@ -8,7 +8,7 @@ import { Badge } from '../workbench/common'
 import { label, References, ReviewControl, smallButton } from './inquiry-evidence'
 import type { Graph, Target } from './inquiry-api'
 import type { SaveReview } from './inquiry-evidence'
-import { arrange, arrangeRelationships, edgeStyle, nodeHeight as height, nodeWidth as width, orientation } from './graph-layout'
+import { arrange, arrangeRelationships, edgeStyle, labelLines, nodeHeight, nodeWidth as width, orientation } from './graph-layout'
 import '@xyflow/react/dist/style.css'
 
 const icons = { case: Scale, branch: GitBranch, party: Users, document: FileText, passage: FileText, law: BookOpen,
@@ -20,31 +20,17 @@ function GraphCard({ data }: NodeProps) {
   return <div className="pro-graph-card" title={String(data.label)}>
     {positions.map(side => <Handle key={'in-' + side} type="target" id={side} position={side} />)}
     {positions.map(side => <Handle key={'out-' + side} type="source" id={side} position={side} />)}
-    <Icon size={19} aria-hidden="true" /><span>{wrap(String(data.label), 22, 2).map((line, index) => <span key={index}>{line}</span>)}</span>
+    <Icon size={19} aria-hidden="true" /><span>{labelLines(String(data.label)).map((line, index) => <span key={index}>{line}</span>)}</span>
   </div>
 }
 const nodeTypes = { evidence: GraphCard }
 
-function wrap(text: string, size: number, maximum: number) {
-  const lines: string[] = []
-  for (const original of text.split(/\s+/)) {
-    const word = original.slice(0, size)
-    const end = lines.length - 1
-    if (end >= 0 && (lines[end] + ' ' + word).length <= size) lines[end] += ' ' + word
-    else if (lines.length < maximum) lines.push(word)
-    else {
-      lines[end] = lines[end].slice(0, size - 1) + '…'
-      break
-    }
-  }
-  return lines
-}
-
 function download(nodes: Node[], edges: Edge[]) {
+  const heightOf = (node: Node) => Number(node.style?.height ?? nodeHeight)
   const bounds = {
     x: Math.min(...nodes.map(item => item.position.x)), y: Math.min(...nodes.map(item => item.position.y)),
     right: Math.max(...nodes.map(item => item.position.x)) + width,
-    bottom: Math.max(...nodes.map(item => item.position.y)) + height,
+    bottom: Math.max(...nodes.map(item => item.position.y + heightOf(item))),
   }
   const canvas = document.createElement('canvas')
   const drawing = canvas.getContext('2d')
@@ -64,8 +50,8 @@ function download(nodes: Node[], edges: Edge[]) {
     const from = index.get(edge.source)
     const to = index.get(edge.target)
     if (!from || !to) return
-    const a = { x: from.position.x + width / 2, y: from.position.y + height / 2 }
-    const b = { x: to.position.x + width / 2, y: to.position.y + height / 2 }
+    const a = { x: from.position.x + width / 2, y: from.position.y + heightOf(from) / 2 }
+    const b = { x: to.position.x + width / 2, y: to.position.y + heightOf(to) / 2 }
     drawing.strokeStyle = String(edge.style?.stroke ?? '#7d8e7b')
     drawing.lineWidth = Number(edge.style?.strokeWidth ?? 1.5)
     drawing.setLineDash(edge.style?.strokeDasharray ? [7, 4] : [])
@@ -77,9 +63,9 @@ function download(nodes: Node[], edges: Edge[]) {
   nodes.forEach(node => {
     const { x, y } = node.position
     drawing.fillStyle = String(node.style?.background ?? '#345587')
-    drawing.beginPath(); drawing.roundRect(x, y, width, height, 10); drawing.fill()
+    drawing.beginPath(); drawing.roundRect(x, y, width, heightOf(node), 10); drawing.fill()
     drawing.fillStyle = '#fff'; drawing.font = 'bold 14px sans-serif'
-    wrap(String(node.data.label), 24, 2).forEach((line, position) => drawing.fillText(line, x + 15, y + 25 + position * 17, width - 30))
+    labelLines(String(node.data.label)).forEach((line, position) => drawing.fillText(line, x + 15, y + 25 + position * 17, width - 30))
   })
   canvas.toBlob(blob => {
     if (!blob) return
@@ -133,7 +119,7 @@ function MapView({ graph, caseId, targets, save, busy, allowExport }: MapProps &
     .filter(item => !['case', 'branch'].includes(item.kind))
   const focused = highlight && detail && focusedNeighbors.length > 0
   const placed = focused ? arrangeRelationships(detail, focusedNeighbors.slice(0, 8)) : arrange(graph, branches, additional)
-  const nodes: Node[] = [...placed.values()].map(({ item, position, color }) => ({
+  const nodes: Node[] = [...placed.values()].map(({ item, position, height, color }) => ({
     id: item.id, type: 'evidence', position, data: { label: item.label, kind: item.kind },
     ariaLabel: item.kind + ': ' + item.label, selected: item.id === detail?.id,
     style: { width, height, background: color },

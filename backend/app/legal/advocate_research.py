@@ -164,7 +164,7 @@ def respond(question, mode, history, context, service, prior=()):
     topics = ()
     keys = []
     sources = {}
-    special = domain in {"criminal", "employment", "family", "financial", "foreign", "definition"}
+    special = domain in {"criminal", "employment", "family", "financial", "foreign", "definition", "banking", "insurance"}
     unknown_judgment = matches(NAMED_JUDGMENT, question) and not any(matches(pattern, question) for pattern in JUDGMENT_KEYS.values())
     urgent = bool(URGENT.search(question))
     if urgent:
@@ -176,7 +176,19 @@ def respond(question, mode, history, context, service, prior=()):
         body, verified = complaint_comparison(service.retrieval, question)
         sources.update({item["id"]: item for item in verified})
         add("criminal-procedure", "Police complaint procedure", body, sources)
+    elif domain in ("banking", "insurance") and not unknown_judgment:
+        from .grievances import grievance_sources
+        sources.update({source["id"]: source for source in grievance_sources(service.retrieval, domain)})
+        if sources:
+            add("grievance", "Document the first complaint", "Identify the decision, the precise charge or exclusion in dispute and the terms relied on. Reconcile the written complaint, acknowledgement and response with the official grievance procedure before selecting an escalation route.", sources)
+        else:
+            add("coverage", "Procedure requires verification", "The registered grievance guidance could not be retrieved. Preserve the dated complaint, reply and disputed transaction or policy clause.")
     elif special:
+        if domain == "employment":
+            from ..intelligence.periods import period_calculation
+            estimate = period_calculation(text, domain)
+            if estimate:
+                add("pay", "Reported wage arrears", estimate + ". Assumes each stated month remains wholly unpaid. Reconcile payslips with employer credits and deductions.")
         add("coverage", "Insufficient verified coverage", "The local collection does not establish the governing provision for this question. Provide the relevant Indian Act, jurisdiction or official citation to narrow the research.")
     elif unknown_judgment:
         add("judgments-unavailable", "Requested judgment could not be verified", "I could not verify the cited case in the registered collection. Check the party names, court and neutral citation before relying on the premise.")
@@ -196,10 +208,21 @@ def respond(question, mode, history, context, service, prior=()):
                 add("historical-state", "Separate historical legislation",
                     "The Jammu and Kashmir consumer statute is distinct from the central Act. Verify the original state statute and its applicability to the case.")
         elif domain == "consumer" and (mode != "judgment" or matches(r"2019|current|modern", text)):
-            topics = tuple(key for pattern, related in CONSUMER_FOCUS if matches(pattern, text) for key in related)
+            matter = identify_matter(question + " " + analysis)
+            timing_text = re.sub(r"\b(?:delivery|dispatch|payment|repair|promised) deadline\b", "", text, flags=re.I)
+            topics = tuple(key for pattern, related in CONSUMER_FOCUS if matches(pattern, timing_text) for key in related)
+            if matter.subtype == "Order fulfilment dispute":
+                add("fulfilment", "Order performance and evidence", "Identify what was promised and when. Distinguish a dispatch scan, a recipient acknowledgement and evidence of package contents. Match any refund claim to the consideration paid and credits actually received.")
+            elif matter.subtype == "Interrupted education or training service":
+                from ..intelligence.periods import period_calculation
+                estimate = period_calculation(combined, "consumer")
+                add("service", "Instruction delivered and fees retained", "Compare the enrolment terms, fee receipts, timetable, attendance and cancellation notice. Determine the provider and nature of the service before assuming consumer jurisdiction." +
+                    (" An equal-fee allocation gives " + estimate + " as a possible claim, subject to the agreement." if estimate else ""))
+            elif matter.subtype == "Equipment hire dispute":
+                add("hire", "Custody of hired equipment", "Compare delivery and return condition reports, the hire agreement, the claimed cause of damage and the repair invoice. Identify the basis and amount of any deduction separately.")
             if not topics:
                 topics = ("defect", "deficiency", "repair") if matches(CONSUMER, combined) else ("complaint", "territory")
-            if matches(r"warranty|physical damage|inspection|diagnos|job sheet|exclusion", combined) and ("proof" in requested or not requested):
+            if matter.key != "consumer" and matches(r"warranty|physical damage|inspection|diagnos|job sheet|exclusion", combined) and ("proof" in requested or not requested):
                 if not NEW_EVIDENCE.search(question):
                     add("assessment", "Evidence and warranty assessment",
                         "Check the purchase and service record, the written exclusion relied on, and the technical link between the alleged damage and the recorded fault. A job sheet recording no visible external damage can support that observation. Internal damage can remain possible and requires separate diagnostic evidence.")
@@ -304,6 +327,8 @@ def respond(question, mode, history, context, service, prior=()):
         content = {"consumer": "The consumer can rely on contemporaneous fault records, the warranty wording and a consistent technical diagnosis. The supplier may rely on a causal exclusion supported by inspection, or argue the contract provides a narrower remedy. Test both positions against the original clause, methods and chronology before selecting relief.",
                    "rental": "The tenant can rely on proof of payment, handover and any refund term. The landlord may rely on a permitted deduction, but compare its amount, condition evidence and invoiced work to the actual agreement. A possible repair cost does not establish a permitted deduction.",
                    "contract": "The claimant must link an applicable obligation and proved breach to a recoverable loss. The responding party may dispute performance, causation, remoteness, mitigation or the calculation. Compare the asserted loss with the contractual baseline and original records."}[domain]
+        if domain == "consumer" and identify_matter(combined).key != "warranty":
+            content = "Compare what the provider promised, what was paid and what was supplied. The purchaser may rely on the order terms and contemporaneous complaints. The provider may point to delivery, partial performance or an agreed condition. Identify which records support each position."
         add("opposing-arguments", "Arguments on both sides", content)
     if context and safe_case:
         def case_references(items: list[Source]):

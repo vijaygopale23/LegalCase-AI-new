@@ -3,6 +3,31 @@ import type { Graph, GraphNode } from './inquiry-api'
 
 export const nodeWidth = 228
 export const nodeHeight = 66
+const labelWidth = nodeWidth - 60
+let measure: CanvasRenderingContext2D | null
+
+export function labelLines(label: string): string[] {
+  measure ??= document.createElement('canvas').getContext('2d')
+  if (measure) measure.font = 'bold 16px Arial'
+  const fits = (value: string) => (measure?.measureText(value).width ?? value.length * 10) <= labelWidth
+  const lines: string[] = []
+  let line = ''
+  for (const word of label.trim().split(/\s+/)) {
+    const candidate = line ? line + ' ' + word : word
+    if (fits(candidate)) { line = candidate; continue }
+    if (line) lines.push(line)
+    line = ''
+    for (const character of word) {
+      if (line && !fits(line + character)) { lines.push(line); line = '' }
+      line += character
+    }
+  }
+  return [...lines, line]
+}
+
+function boxHeight(item: GraphNode) {
+  return Math.max(nodeHeight, labelLines(item.label).length * 20 + 24)
+}
 export const colors: Record<string, string> = {
   case: '#293c82', party: '#603990', claim: '#285e98', event: '#205e8b', document: '#14654c',
   passage: '#256254', 'disputed claim': '#97384d', discrepancy: '#97384d', law: '#126468',
@@ -24,7 +49,7 @@ export function edgeStyle(kind: string) {
 }
 
 type Point = { x: number; y: number }
-export type Placed = { item: GraphNode; position: Point; color: string; parent?: string }
+export type Placed = { item: GraphNode; position: Point; height: number; color: string; parent?: string }
 type VisibleBranch = Graph['branches'][number] & { visible: string[] }
 
 export function arrange(graph: Graph, branches: VisibleBranch[], extra: GraphNode[]) {
@@ -35,13 +60,15 @@ export function arrange(graph: Graph, branches: VisibleBranch[], extra: GraphNod
   const radiusX = Math.max(415, branches.length * 27)
   const radiusY = Math.max(220, branches.length * 18)
   function place(item: GraphNode, center: Point, color: string, parent?: string) {
-    result.set(item.id, { item, position: { x: center.x - nodeWidth / 2, y: center.y - nodeHeight / 2 }, color, parent })
+    const height = boxHeight(item)
+    result.set(item.id, { item, height, position: { x: center.x - nodeWidth / 2, y: center.y - height / 2 }, color, parent })
   }
   place(root, { x: 0, y: 0 }, colors.case)
   function reserve(item: GraphNode, center: Point, vector: Point, parent: string, color = colors[item.kind] ?? '#375873') {
+    const height = boxHeight(item)
     const intersects = (point: Point) => [...result.values()].some(other =>
       Math.abs(other.position.x + nodeWidth / 2 - point.x) < nodeWidth + 19 &&
-      Math.abs(other.position.y + nodeHeight / 2 - point.y) < nodeHeight + 19)
+      Math.abs(other.position.y + other.height / 2 - point.y) < (other.height + height) / 2 + 19)
     let next = center
     while (intersects(next)) next = { x: next.x + vector.x * 115, y: next.y + vector.y * 115 }
     place(item, next, color, parent)
@@ -75,19 +102,21 @@ export function arrange(graph: Graph, branches: VisibleBranch[], extra: GraphNod
     const y = parent?.position.y ?? 0
     const angle = Math.atan2(y, x)
     const vector = { x: Math.cos(angle), y: Math.sin(angle) }
-    reserve(item, { x: x + nodeWidth / 2 + 210 * vector.x, y: y + nodeHeight / 2 + 150 * vector.y },
+    reserve(item, { x: x + nodeWidth / 2 + 210 * vector.x, y: y + (parent?.height ?? nodeHeight) / 2 + 150 * vector.y },
       vector, parent?.item.id ?? root.id)
   }
   return result
 }
 
 export function arrangeRelationships(root: GraphNode, neighbors: GraphNode[]) {
+  const tallest = Math.max(boxHeight(root), ...neighbors.map(boxHeight))
+  const depth = Math.max(350, tallest * 2, neighbors.length * Math.max(65, tallest / 3))
   return new Map<string, Placed>([root, ...neighbors].map((item, index) => {
     const angle = (index - 1) * 2 * Math.PI / Math.max(neighbors.length, 1) - Math.PI / 2
-    const depth = Math.max(235, neighbors.length * 46)
+    const height = boxHeight(item)
     const x = index === 0 ? 0 : Math.cos(angle) * depth
     const y = index === 0 ? 0 : Math.sin(angle) * depth * .72
-    return [item.id, { item, position: { x: x - nodeWidth / 2, y: y - nodeHeight / 2 }, color: colors[item.kind] ?? '#375873' }]
+    return [item.id, { item, height, position: { x: x - nodeWidth / 2, y: y - height / 2 }, color: colors[item.kind] ?? '#375873' }]
   }))
 }
 

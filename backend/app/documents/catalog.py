@@ -10,7 +10,7 @@ from ..models.intelligence import DocumentReading
 from .reading import Reading, read_document
 from .schemas import PassageView
 
-READING_VERSION = 4
+READING_VERSION = 5
 
 
 class AnalyzedFile(BaseModel):
@@ -41,7 +41,7 @@ def analysis_for(db, document, metadata) -> tuple[DocumentReading, AnalyzedFile]
         reading = read_document(document.id, document.original_name, passages)
         result = reading.model_dump(mode="json")
         data = {"source_key": key, "result": result}
-        if row and row.reviewed_key == row.source_key and row.source_key in (fingerprint(1, *inputs), fingerprint(2, *inputs), fingerprint(3, *inputs)) and (
+        if row and row.reviewed_key == row.source_key and any(row.source_key == fingerprint(version, *inputs) for version in range(1, READING_VERSION)) and (
                 row.result.get("findings") == result.get("findings") and row.result.get("missing") == result.get("missing")
                 and row.result.get("kind") == result.get("kind")):
             data["reviewed_key"] = key

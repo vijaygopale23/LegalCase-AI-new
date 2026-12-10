@@ -29,7 +29,7 @@ from ..workbench.types import Source
 from .intelligence import Citizen, INTAKE_NAMESPACE
 
 router = APIRouter(tags=["Citizen case preparation"])
-OVERVIEW_VERSION = 6
+OVERVIEW_VERSION = 7
 
 
 class PrepareInput(StartIntake):

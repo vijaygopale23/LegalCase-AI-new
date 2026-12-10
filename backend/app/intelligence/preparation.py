@@ -308,8 +308,14 @@ def assess(context, material, location, outcome, evidence, timeline, claims, con
         parties = []
         events = [finding(item.description, item.date, item.source, state="estimated" if item.precision != "day" else None)
                   for item in timeline[:6]]
-        summary = f"The reported issue is being prepared as a {matter.subtype.lower()}."
-        summary += " Record the parties, the sequence of events and any replies before deciding what to do next."
+        summary = context.description.strip()[:650] or f"The reported issue concerns {matter.subtype.lower()}."
+        labels = {"purchase": "Purchase amount", "refund": "Refund mentioned", "compensation": "Compensation mentioned", "costs": "Expenses mentioned"}
+        seen = set()
+        for part in parts:
+            for raw, normalized, purpose in monetary_facts(part.quote):
+                if purpose in labels and (purpose, normalized) not in seen:
+                    facts.append(finding(labels[purpose], raw, part))
+                    seen.add((purpose, normalized))
         issues = questions or ["Identify the people or organizations involved and what each said or did."]
         action = Action(title="Clarify the sequence of events", detail=issues[0], target="preparation")
     if not desired:

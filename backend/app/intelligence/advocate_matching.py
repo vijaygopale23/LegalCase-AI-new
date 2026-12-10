@@ -50,7 +50,12 @@ def case_signals(description, category, location, language, override=""):
     if detected in ("contract", "financial") and re.search(r"invoice|unpaid|payment", description, re.I):
         secondary.append("contract" if detected == "financial" else "financial")
     topic_key = override if override and override != detected else matter.key
-    return Signals(override or detected, TOPICS.get(topic_key, TOPICS.get(detected, ())), tuple(secondary),
+    topics = TOPICS.get(topic_key, TOPICS.get(detected, ()))
+    if topic_key == "consumer" and matter.subtype == "Order fulfilment dispute":
+        topics = ("consumer grievance", "order fulfilment", "refund")
+    elif topic_key == "consumer" and matter.subtype == "Interrupted education or training service":
+        topics = ("consumer grievance", "service agreement", "refund")
+    return Signals(override or detected, topics, tuple(secondary),
                    location, LANGUAGES.get(language, ""))
 
 

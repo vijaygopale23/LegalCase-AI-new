@@ -48,6 +48,21 @@ def test_aid_reasons_about_changed_documents_and_creates_only_selected_facts(cli
     assert client.get(path + "/case-review", params=[("include", str(uuid4()))]).status_code == 422
 
 
+def test_case_review_keeps_consumer_matters_separate(client):
+    citizen(client)
+    path = CHAT + "/" + data(client.post(CHAT, json={}), 201)["id"]
+    ask(client, path, "I bought a laptop for ₹65,000. It stopped working under warranty.")
+    ask(client, path, "Write a complaint email asking for a replacement laptop.")
+    ask(client, path, "I ordered a camera for ₹15,000 and received an empty parcel. I have the invoice.")
+    review = data(client.get(path + "/case-review"))
+    assert review["title"] == "Order delivery and refund dispute"
+    assert "₹15,000" in review["description"] and "65,000" not in review["description"]
+    assert "laptop" not in review["outcome"].lower()
+    first, second = [item["id"] for item in review["candidates"]]
+    assert review["selected_ids"] == [second]
+    assert client.get(path + "/case-review", params=[("include", first), ("include", second)]).status_code == 422
+
+
 def test_memory_carries_reported_values_through_a_long_history():
     history = []
     texts = ["I purchased a defective induction cooker for INR 8,250.", "Correction, I paid for the cooker INR 8,050."]

@@ -120,7 +120,8 @@ def money_account(text):
     total = None
     if "refund" in single and all(len(rows.get(key, {})) <= 1 for key in ("refund", "compensation", "costs")):
         currencies = {value.split()[0] for value in relief}
-        if len(currencies) == 1 and not re.search(r"\b(?:either|or)\s+(?:claim |seek )?(?:compensation|costs)\b", text, re.I):
+        alternative = re.search(r"\bor\s+(?:alternatively[, ]*|claim |seek )*(?:compensation|(?:litigation |complaint )?(?:expenses|costs)|refund|₹|Rs\.?\s*\d|INR\s*\d)", text, re.I)
+        if len(currencies) == 1 and not alternative:
             total = (next(iter(currencies)), sum(Decimal(value.split()[1]) for value in relief))
     return {"rows": rows, "unique": single, "total": total,
             "conflicts": [MONEY_LABELS[key] for key, values in rows.items() if len(values) > 1]}

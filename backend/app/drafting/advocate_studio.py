@@ -164,11 +164,16 @@ def sections_for(key, fields, annexures, tone, context, template, *, omit=()):
             law.append("Agreement excerpt for review · " + item.value + " (" + item.source.title + " · " +
                        (item.source.locator or "original document") + ")")
     if inquiry:
+        statements = {}
         for issue in inquiry.issues[:6]:
             for requirement in issue.requirements[:3]:
-                law.append(requirement.heading + ". " + requirement.explanation + " " + requirement.requirement)
+                explanation = requirement.explanation.strip()
+                condition = requirement.requirement.strip()
+                text = explanation if condition in explanation else f"{explanation} {condition}".strip()
+                statements.setdefault(requirement.topic, f"{requirement.heading}. {text}")
                 for cite in requirement.sources:
                     legal_sources[cite.id] = cite.model_dump(mode="json")
+        law.extend(statements.values())
     for saved in context["saved"][:5]:
         review = saved.reviews[0] if saved.reviews else None
         current = inquiry and saved.revision == inquiry.revision

@@ -225,8 +225,10 @@ def safe_docx(title: str, body: str) -> bytes:
                 tag(grid, "gridCol", w=str(9026 // len(value[0])))
             for index, cells in enumerate(value):
                 row = tag(table, "tr")
+                row_properties = tag(row, "trPr")
+                tag(row_properties, "cantSplit")
                 if index == 0:
-                    tag(tag(row, "trPr"), "tblHeader")
+                    tag(row_properties, "tblHeader")
                 for item in cells:
                     cell = tag(row, "tc")
                     paragraph(cell, item, "header" if index == 0 else "cell")
@@ -284,6 +286,7 @@ def docx_file(title: str, body: str) -> bytes:
             table.style = "Table Grid"
             for index, cells in enumerate(value):
                 row = table.add_row()
+                row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
                 if index == 0:
                     row._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
                 for cell, entry in zip(row.cells, cells, strict=True):

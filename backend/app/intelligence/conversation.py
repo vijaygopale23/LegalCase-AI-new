@@ -9,12 +9,14 @@ from .numbers import monetary_facts
 
 
 DOMAINS = {
+    "insurance": r"\b(?:insurer|insurance policy|policyholder|insurance claim|बीमा|विमा)\b",
+    "banking": r"\b(?:bank (?:debited|charged|refused)|banking ombudsman|duplicate debit|(?:card|account) debit|bank complaint|bank grievance)\b",
     "foreign": r"\b(?:canadian|canada|united states|united kingdom|australia|singapore|california)\b",
     "criminal": r"\b(?:fir|bnss|crpc|zero fir|non[ -]cogni[sz]able|cogni[sz]able offence|nc complaint|police (?:report|complaint)|bharatiya nagarik suraksha sanhita)\b|एफआईआर|एफआयआर|अदखलपात्र",
     "employment": r"\b(?:labour court|unpaid (?:wages|salary)|employee|termination of employment|retrenchment|employment law|gratuity)\b|वेतन|नौकरी",
     "family": r"\b(?:divorce|child custody|domestic violence|maintenance after divorce|marital dispute)\b|तलाक|घटस्फोट",
     "financial": r"\b(?:loan recovery|debt recovery|cheque dishonou?r|promissory note|insolvency)\b",
-    "rental": r"\b(?:landlord|tenant|tenancy|rental|rent deposit|rent agreement|security deposit|lessor|lessee|leave and licen[cs]e|kiray\w*|makaan|rent control)\b|मकान|किराय|भाडे|घरमालक|ठेव",
+    "rental": r"\b(?:landlord|tenant|tenancy|rental|rent deposit|deposit refund|rent agreement|security deposit|lessor|lessee|leave and licen[cs]e|kiray\w*|makaan|rent control)\b|मकान|किराय|भाडे|घरमालक|अनामत",
     "contract": r"\b(?:contract act|breach of contract|liquidated damages|section 73)\b",
     "consumer": r"\b(?:warrant\w*|consumer|laptop|defective|manufacturer|service cent(?:er|re)|refund for|charging (?:problem|controller)|e.jagriti)\b|वारंटी|वॉरंटी|उपभोक्ता|ग्राहक|खराब",
 }
@@ -35,8 +37,13 @@ FAULT = re.compile(r"\b(?:faulty|failed|defective|damaged)\s+([\w-]+(?:\s+(?!and
 
 
 def explicit_topic(text):
+    from .matter import COURSE, INTERRUPTED, equipment_hire, order_dispute
     if DEFINITION.search(text) and (not re.search(r"\b(?:consumer|rental|contract)\b", text, re.I) or "affidavit" in text.lower()):
         return "definition"
+    if re.search(r"\b(?:salary|wages?|paycheques?|paychecks?)\b", text, re.I) and re.search(r"\b(?:unpaid|outstanding|overdue|not paid|owed|withheld|monthly|employer|paid half)\b", text, re.I):
+        return "employment"
+    if order_dispute(text) or equipment_hire(text) or COURSE.search(text) and INTERRUPTED.search(text):
+        return "consumer"
     return next((topic for topic, pattern in DOMAINS.items() if re.search(pattern, text, re.I)), "")
 
 
@@ -63,6 +70,18 @@ def reported(text):
     return not (HYPOTHETICAL.search(text) or SPECIFIC_DELIVERY.search(text) or MODIFIER.search(text)) and bool(USER_FACT.search(text))
 
 
+def consumer_subject(question, topic):
+    if topic != "consumer" or not reported(question):
+        return ""
+    from .matter import identify_matter
+    matter = identify_matter(question)
+    if matter.key == "warranty":
+        return "warranty"
+    if matter.subtype in {"Order fulfilment dispute", "Interrupted education or training service", "Equipment hire dispute"}:
+        return matter.subtype
+    return ""
+
+
 @dataclass(frozen=True)
 class TurnPlan:
     topic: str
@@ -77,16 +96,26 @@ def plan_for(history, fallback=""):
     latest = history[-1]["question"]
     active = ""
     buckets = {}
+    active_subject = ""
+    def start_subject(question, topic):
+        nonlocal active_subject
+        if subject := consumer_subject(question, topic):
+            if active_subject and subject != active_subject:
+                buckets["consumer"] = []
+            active_subject = subject
+
     for turn in history[:-1]:
         explicit = turn.get("response", {}).get("topic") or explicit_topic(turn["question"])
         if explicit and explicit != "definition":
             active = explicit
         target = "definition" if explicit == "definition" else active
         if target:
+            start_subject(turn["question"], target)
             buckets.setdefault(target, []).append(turn)
     modifier = bool(MODIFIER.search(latest))
     previous_topic = history[-2].get("response", {}).get("topic") if len(history) > 1 else ""
-    topic = explicit_topic(latest) or (previous_topic if modifier else "") or active or fallback
+    topic = explicit_topic(latest) or (previous_topic if modifier else "") or (fallback if reported(latest) else "") or active or fallback
+    start_subject(latest, topic)
     relevant = (*buckets.get(topic, ())[-18:], history[-1])
     return TurnPlan(topic, relevant, frozenset(components_for(latest)), modifier,
                     bool(re.search(r"\b(?:shorter|briefly|concise|short answer)\b", latest, re.I)),

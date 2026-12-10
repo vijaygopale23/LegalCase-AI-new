@@ -23,6 +23,18 @@ class OfficialSource:
 
 OFFICIAL_SOURCES = (
     OfficialSource(
+        "insurance-grievance", "bima-bharosa-faq.html", "Bima Bharosa grievance FAQ", "India",
+        "Official policyholder guidance, FAQ snapshot", "https://bimabharosa.irdai.gov.in/Home/FAQ",
+        "https://bimabharosa.irdai.gov.in/Home/FAQ", ("insurer", "tracking"),
+        "Insurance Regulatory and Development Authority of India", "guidance", "html",
+    ),
+    OfficialSource(
+        "bank-grievance", "rbi-ombudsman-2026.html", "Reserve Bank Integrated Ombudsman Scheme announcement", "India",
+        "RBI publication on the 2026 Scheme", "https://www.rbi.org.in/CommonPerson/english/Scripts/PressReleases.aspx?Id=3407",
+        "https://www.rbi.org.in/CommonPerson/english/Scripts/PressReleases.aspx?Id=3407", ("complaint",),
+        "Reserve Bank of India", "guidance", "html",
+    ),
+    OfficialSource(
         "mh-rent", "rent.pdf", "The Maharashtra Rent Control Act, 1999", "Maharashtra",
         "Department text as on 7 March 2025",
         "https://lj.maharashtra.gov.in/en/document/the-maharashtra-rent-control-act-1999-text-as-on-7th-march-2025-2/",

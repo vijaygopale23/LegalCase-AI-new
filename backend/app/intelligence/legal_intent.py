@@ -23,7 +23,9 @@ ISSUE_GROUPS = {
 
 
 def intents(question):
-    return {key for key, pattern in INTENTS.items() if re.search(pattern, question, re.I)}
+    # A contractual delivery date is a fact, not a request to calculate a filing limit.
+    timing = re.sub(r"\b(?:delivery|dispatch|payment|repair|promised) deadline\b", "", question, flags=re.I)
+    return {key for key, pattern in INTENTS.items() if re.search(pattern, timing if key == "time" else question, re.I)}
 
 
 def referenced_sections(question):

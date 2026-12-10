@@ -60,3 +60,9 @@ See [Advocate Portal verification](ADVOCATE-PORTAL.md) for the final redevelopme
 Final redevelopment Phase 5 exercised 41 template types, passed all 102 backend tests and passed five grouped drafting flows in Chrome. The reruns passed 14 citizen, 14 advocate and ten chatbot groups. The retrieval benchmark used 135 validated passages, the exact NumPy fallback and the same corpus SHA-256 listed in the drafting verification. Representative PDFs were visually inspected and DOCX packages were validated structurally. Native Word rendering remains open. [Drafting Studio verification](DRAFTING-STUDIO.md) · [Template audit](TEMPLATE-AUDIT.md)
 
 Final redevelopment Phase 6 adds an isolated academic discovery roster and a dedicated permission-aware Messages workspace. All 104 backend tests passed. Chrome passed six Phase 6 workflow groups, five drafting regression groups, 14 citizen scenarios, 14 advocate scenarios and 10 chatbot scenarios. The public retrieval rerun used 135 validated passages and the exact NumPy fallback, with corpus SHA-256 `b8b5e34fe043e8d48be0a373d998325b0f0039b9b7d6c484da45c1d9e982d63c`. The matching benchmark uses a separate fictional roster and measures local case relevance. [Advocate matching](ADVOCATE-MATCHING.md) · [Collaboration](COLLABORATION.md)
+
+## Comprehensive redevelopment verification
+
+See the [current test matrix and readiness decision](../FINAL_QA_REPORT.md) for the rerun on the 138-passage public corpus, the browser and export evidence, and the limits of the small labelled benchmarks.
+
+The corpus SHA-256 was `b535f12c1e09bceb4568675381affe67f6f87c7a67efb63cfe2f494c1cad1b76`. The local NumPy index served the final retrieval benchmark. The portal accessibility pass covered 58 initial views, and the browser regression inventory records 52 workflow groups. The [holdout review and retest](../FINAL_QA_REPORT.md#holdout-review-and-retest) records the remaining semantic failures.

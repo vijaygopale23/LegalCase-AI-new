@@ -10,7 +10,7 @@ from sqlalchemy import exists, select
 from ..access import begin_write
 from ..db import utc_now
 from ..documents.decoder import AMOUNT, DATE
-from ..intelligence.conversation import HYPOTHETICAL, SPECIFIC_DELIVERY, reported
+from ..intelligence.conversation import HYPOTHETICAL, SPECIFIC_DELIVERY, consumer_subject, reported
 from ..intelligence.legal_aid import LANGUAGES, topic_for, respond
 from ..intelligence.matter import identify_matter
 from ..intelligence.preparation import OUTCOME, clauses, locate, rental_details, warranty_details
@@ -187,33 +187,38 @@ def stop(identifier: UUID, request_id: UUID, user: Citizen, db: Database):
 
 def proposed_case(db, row, selected=None):
     items = turns(db, row.id, 50)
-    candidates, active = [], ""
+    candidates, active, subject, consumer_group = [], "", "", 0
+    groups = {}
     for item in items:
         if item.status != "complete":
             continue
         topic = (item.response or {}).get("topic") or topic_for(item.question)
         if topic and topic != "definition":
             active = topic
+        if next_subject := consumer_subject(item.question, active):
+            if subject and next_subject != subject:
+                consumer_group += 1
+            subject = next_subject
+        group = (active, consumer_group if active == "consumer" else 0)
+        groups[item.id] = group
         if active and topic != "definition" and reported(item.question):
             candidates.append({"id": item.id, "text": item.question, "topic": active})
-    topic = next((item["topic"] for item in reversed(candidates)), "")
-    selected_ids = set(selected) if selected is not None else {item["id"] for item in candidates if item["topic"] == topic}
+    latest = groups[candidates[-1]["id"]] if candidates else None
+    selected_ids = set(selected) if selected is not None else {item["id"] for item in candidates if groups[item["id"]] == latest}
     matches = [item for item in candidates if item["id"] in selected_ids]
-    if selected is not None and (len({item["topic"] for item in matches}) > 1 or selected_ids - {item["id"] for item in matches}):
+    if selected is not None and (len({groups[item["id"]] for item in matches}) > 1 or selected_ids - {item["id"] for item in matches}):
         raise HTTPException(422, "Select reported facts about one topic from this conversation.")
-    topic = matches[-1]["topic"] if matches else topic
     description = "\n".join(dict.fromkeys(item["text"] for item in matches))[:10000]
     matter = identify_matter(description)
     location, _ = locate(description, "")
     outcome = OUTCOME.search(description)
-    if not outcome and selected is None:
-        outcome_text = next((item.question for item in reversed(items) if (item.response or {}).get("topic") == topic
+    outcome_text = outcome[1] if outcome else ""
+    if not outcome and selected is None and latest:
+        outcome_text = next((item.question for item in reversed(items) if groups.get(item.id) == latest
                             and not HYPOTHETICAL.search(item.question) and SPECIFIC_DELIVERY.search(item.question)
                             and re.search(r"\b(?:requesting|ask for|demanding)\b", item.question, re.I)), "")
         if outcome_text:
             outcome_text = re.split(r"\b(?:requesting|ask for|demanding)\b", outcome_text, maxsplit=1, flags=re.I)[-1].strip()
-    else:
-        outcome_text = outcome[1] if outcome else ""
     facts, parties, events = [], [], []
     summary = "Review the reported events and identify what still needs confirmation."
     if description:

@@ -39,6 +39,9 @@ class VisibleText(HTMLParser):
 
 
 HTML_MARKERS = {
+    "insurance-grievance": {"insurer": (r"approach the Grievance Redressal Officer", r"written acknowledgement of your complaint"),
+                           "tracking": (r"registration of complaint in Bima Bharosa", r"status of the complaint.*insurer system")},
+    "bank-grievance": {"complaint": (r"complaint can be filed before the RBI Ombudsman if",)},
     "financial-fraud": {"reporting": (r"financial fraud.{0,45}1930|report a cybercrime",)},
     "mh-consumer-preparation": {
         "paper": (r"A4/laser paper", r"Begin the complaint halfway down"),

@@ -196,3 +196,21 @@
 - [x] Rerun 14 citizen, 14 advocate and 10 Legal Aid and Legal Research browser scenarios. Verify older Conversation links and message counts through the new Messages workspace.
 - [x] Migrate a copy of the Phase 5 fixture from SQLite schema 14 to 15, preserving all 64 pre-existing tables and 1,743 rows with zero foreign-key violations.
 - [ ] Complete native Word visual inspection, broader accessibility evaluation and independent regulatory review for any real-world discovery proposal.
+
+## Comprehensive redevelopment checkpoint
+
+- [x] Preserve the starting source archive and run browser acceptance against isolated fictional data.
+- [x] Correct subtype routing, event-specific dates, evidence reanalysis, monetary relief, conditional period calculations, service refund drafting and grievance-source verification.
+- [x] Exercise 74 conversational turns, 41 template types, 138 registered passages and 52 browser workflow groups. Verify the two populated accounts through the normal Windows launcher. See the [QA report](FINAL_QA_REPORT.md) and [workflow and endpoint inventory](evaluation/FINAL-TEST-INVENTORY.md).
+- [x] Pass the 104-test backend rerun and the subsequent 14-test conversation, connection and redevelopment retest after adding local semantic matching. The separate 15-turn chatbot benchmark passed 43 marker and 29 quotation checks.
+- [x] Fix clipped graph labels and repeat all 14 advocate browser groups. Inspect the selected desktop and mobile screenshots and a localized PDF.
+- [x] Check the Chromium accessibility tree and horizontal overflow on 29 populated portal routes at two viewport widths. All 58 views passed the measured checks.
+- [x] Correct answers on filing acknowledgements, promised refunds and shared payments after the first holdout. Exercise a fresh five-question holdout and retain the unresolved results in the QA report.
+- [x] Regenerate 41 template types and inspect nine native Word pages across four representative exports. Verify that a previously split chronology row stays on one page.
+- [x] Exercise an additional official Supreme Court judgment with a long caption and verify the final order against the original page and paragraph.
+- [x] Keep same-domain consumer subjects separate when selecting facts and remedies for Legal Aid case conversion. Pass the 12-test case conversion and Legal Aid retest and the targeted Chromium workflow.
+- [x] Pass the provider failure retest for rate limiting, connection failure, timeout, temporary server errors, invalid output and official-source fallback.
+- [x] Pass ten document workflow tests, including corrupted DOCX, overlong TXT, independent copies, downloads and case-scoped deletion.
+- [x] Remove repeated legal requirements from newly generated Studio drafts and inspect the revised warranty notice in native Word.
+- [x] Keep the furniture payment, delivery deadline, refund request and acknowledgement on their distinct dates. Pass the 16-test investigation and professional inquiry retest with official judgment and precedent checks enabled.
+- [ ] Obtain independent legal and language assessment and complete broader assistive-technology and control-state coverage. Fresh holdouts still expose limited answer specificity in some contexts.

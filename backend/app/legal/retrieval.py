@@ -76,6 +76,7 @@ class PublicIndex:
         self.vectors = None
         self.vector_index = None
         self.results: OrderedDict[tuple[str, tuple[str, ...], tuple[str, ...]], SearchResult] = OrderedDict()
+        self.guidance_vectors: dict[tuple[str, ...], np.ndarray] = {}
         if self.tokens and all((model_dir / filename).is_file() for filename in ("tokenizer.json", "model_quint8_avx2.onnx")):
             try:
                 self.encoder = MiniLM(model_dir)
@@ -186,6 +187,24 @@ class PublicRetrieval:
     def passage(self, identifier: str) -> Passage | None:
         with self.lock:
             return next((item for item in self.index.passages if item.id == identifier), None) if self.index else None
+
+    def local_guidance_match(self, question: str, examples: tuple[str, ...]) -> int | None:
+        """Compare a question in memory with fixed preparation examples. Cache only example vectors."""
+        self.prepare()
+        with self.lock:
+            index = self.index
+            if not index or not index.encoder or len(examples) < 2:
+                return None
+            try:
+                if examples not in index.guidance_vectors:
+                    index.guidance_vectors[examples] = index.encoder.encode(list(examples))
+                similarities = index.guidance_vectors[examples] @ index.encoder.encode([question[:1600]])[0]
+            except (ValueError, RuntimeError, OSError):
+                return None
+            first, second = np.argsort(similarities)[-2:][::-1]
+            if similarities[first] >= .57 and similarities[first] - similarities[second] >= .065:
+                return int(first)
+            return None
 
     def scoped_passages(self, source_key: str, section: str) -> tuple[Passage, ...]:
         self.prepare()

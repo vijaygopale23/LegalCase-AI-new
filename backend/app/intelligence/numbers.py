@@ -25,7 +25,7 @@ PURPOSE = re.compile(
     r"|(?P<rent>\b(?:monthly rent|rent per month|rent|licen[cs]e fee)\b)"
     r"|(?P<deposit>\b(?:security deposit|rental deposit|deposit|security amount)\b)"
     r"|(?P<compensation>\b(?:compensation|damages claimed|damages of)\b)"
-    r"|(?P<costs>\b(?:(?:complaint|litigation|filing|proceeding) costs|costs of (?:the )?(?:complaint|proceeding))\b)"
+    r"|(?P<costs>\b(?:(?:complaint|litigation|filing|proceeding) (?:costs?|expenses?|fees?)|costs of (?:the )?(?:complaint|proceeding))\b)"
     r"|(?P<interest>\b(?:interest claimed|claimed interest|interest)\b)"
     r"|(?P<refund>\b(?:refund(?:ed|able)?|repaid|returned the deposit)\b)"
     r"|(?P<deduction>\b(?:deduct\w*|withheld|retained|painting charges)\b)"
@@ -86,6 +86,8 @@ def monetary_facts(text):
         right = PURPOSE.search(re.split(r"[;\n.!?]|\b(?:and|plus)\b", after)[0][:35])
         if left and left[-1].lastgroup == "deposit" and any(item.lastgroup in ("deduction", "refund") for item in left):
             purpose = next(item.lastgroup for item in reversed(left) if item.lastgroup in ("deduction", "refund"))
+        elif right and re.fullmatch(r"\s*(?:in\s+|as\s+|for\s+)?", after[:right.start()], re.I):
+            purpose = right.lastgroup
         elif left:
             purpose = left[-1].lastgroup
         else:

@@ -160,21 +160,31 @@ def test_citations_reject_unretrieved_ids_unmatched_quotes_and_wrong_sections(ke
         verified_points([point], {PASSAGE.id: PASSAGE})
 
 
-@pytest.mark.parametrize(("failure", "message"), [
-    (errors.ClientError(429, {"error": {"status": "RESOURCE_EXHAUSTED"}}), "rate limit"),
-    (httpx2.TimeoutException("private provider detail"), "timed out"),
+@pytest.mark.parametrize(("failure", "message", "expected_attempts"), [
+    (errors.ClientError(429, {"error": {"status": "RESOURCE_EXHAUSTED"}}), "rate limit", 1),
+    (httpx2.TimeoutException("private provider detail"), "timed out", 1),
+    (httpx2.ConnectError("private provider detail"), "could not be reached", 2),
+    (errors.ServerError(503, {"error": {"status": "UNAVAILABLE"}}), "temporarily unavailable", 2),
+    (None, "could not be validated", 1),
 ])
-def test_gemini_provider_failures_are_safe(settings, failure, message):
+def test_gemini_provider_failures_are_safe(settings, failure, message, expected_attempts):
     class Output(BaseModel):
         value: str
 
+    attempts = 0
+
     def call(**kwargs):
-        raise failure
+        nonlocal attempts
+        attempts += 1
+        if failure is not None:
+            raise failure
+        return SimpleNamespace(text='{"unexpected":"private provider detail"}')
 
     gemini = Gemini(settings.model_copy(update={"gemini_api_key": SecretStr("test-only")}))
     gemini.__dict__["client"] = SimpleNamespace(models=SimpleNamespace(generate_content=call))
     with pytest.raises(GenerationUnavailable, match=message) as error:
         gemini.generate("Classify the fictional text.", {}, Output)
+    assert attempts == expected_attempts
     assert "private provider detail" not in str(error.value)
     with pytest.raises(GenerationUnavailable, match="unconfigured"):
         Gemini(settings).generate("Classify the fictional text.", {}, Output)

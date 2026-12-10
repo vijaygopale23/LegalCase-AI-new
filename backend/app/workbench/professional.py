@@ -20,7 +20,7 @@ from .extract import normalize_amount
 from .service import current_state
 from .types import Source
 
-VERSION = 3
+VERSION = 4
 
 
 class Comparison(BaseModel):
