@@ -13,6 +13,10 @@
 
 html { scroll-behavior: smooth; }
 
+@media (min-width: 1024px) {
+  html:has(.landing) { scroll-snap-type: y proximity; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -1,8 +1,10 @@
 import { ArrowRight, ClipboardCheck, FileText, FolderOpen, MoreHorizontal, Plus, Scale } from 'lucide-react'
-import { useDeferredValue, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useRef, useState } from 'react'
+import { animate, useInView, useReducedMotion } from 'motion/react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, readableError } from '../api'
+import { SlideUp, StaggerContainer } from '../components/motion'
 import { CitizenStatus, CitizenSurface } from '../citizen-ui'
 import { acceptedDocuments, preparationApi, validDocument } from '../preparation/api'
 import { useResource } from '../resources'
@@ -31,6 +33,29 @@ function RecordRow({ item, children }: { item: Index['cases'][number]; children?
   </li>
 }
 
+function CaseCount({ value }: { value: number }) {
+  const element = useRef<HTMLElement>(null)
+  const inView = useInView(element, { once: true })
+  const reduced = useReducedMotion()
+  const [display, setDisplay] = useState(0)
+  const [animated, setAnimated] = useState(false)
+
+  useEffect(() => {
+    if (reduced || !inView || animated) return
+    const playback = animate(0, value, {
+      duration: 0.9,
+      ease: 'easeOut',
+      onUpdate: current => setDisplay(Math.round(current)),
+      onComplete: () => setAnimated(true),
+    })
+    return () => playback.stop()
+  }, [animated, inView, reduced, value])
+
+  return <dd ref={element} aria-label={String(value)} className="tabular-nums">
+    <span aria-hidden="true">{reduced || animated ? value : Math.min(display, value)}</span>
+  </dd>
+}
+
 export function AdvocateDashboard() {
   const data = useResource(professional.index)
   const { account } = useSession()
@@ -40,11 +65,12 @@ export function AdvocateDashboard() {
   const metrics = [
     ['Active cases', cases.length], ['Independent', cases.filter(row => !row.shared).length], ['Citizen-shared', cases.filter(row => row.shared).length],
   ] as const
-  return <><PageHeading title={account ? 'Welcome, ' + account.name : 'Advocate Dashboard'}>
-    <Link className="button button-primary" to={base + 'new'}><Plus size={17} /> Create New Case</Link>
+  return <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 [&_h1]:!text-3xl lg:[&_h1]:!text-4xl"><PageHeading title={account ? 'Welcome, ' + account.name : 'Advocate Dashboard'}>
+    <Link className="button button-primary group hover:shadow-lg motion-safe:transition-transform motion-safe:hover:-translate-y-0.5 motion-safe:active:scale-[0.98]" to={base + 'new'}><Plus size={17} className="motion-safe:transition-transform motion-safe:group-hover:rotate-90" /> Create New Case</Link>
   </PageHeading>
-    {!data.data ? <ResourceState error={data.error} retry={data.retry} label="advocate workspace" /> : <div className="pro-dashboard">
-      <CitizenSurface title="Work queue" className="pro-queue">
+    {!data.data ? <ResourceState error={data.error} retry={data.retry} label="advocate workspace" /> : <StaggerContainer className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-8 [&_h2]:!text-lg [&_h2]:!text-slate-900 lg:[&_h2]:!text-xl">
+      <SlideUp className="flex min-w-0 flex-col gap-6">
+      <CitizenSurface title="Work queue" className="pro-queue [&_li>a]:!py-4 [&_li>a>svg:first-child]:h-10 [&_li>a>svg:first-child]:w-10 [&_li>a>svg:first-child]:rounded-lg [&_li>a>svg:first-child]:bg-blue-50 [&_li>a>svg:first-child]:p-2 [&_li_strong]:break-words [&_li_strong]:text-[15px] [&_li_strong]:font-medium [&_li_p]:text-sm">
         {priorities.length > 0 || data.data.requests.length > 0 ? <ul>
           {data.data.requests.slice(0, 3).map(item => <li key={item.id}><Link to="/advocate/client-requests"><ClipboardCheck size={19} />
             <div><strong>Review client request</strong><p className="muted">{item.case_title}</p></div><ArrowRight size={17} /></Link></li>)}
@@ -58,20 +84,23 @@ export function AdvocateDashboard() {
         </ul> : <><p className="muted">Start an independent matter, upload a judgment, or open an accepted client request.</p>
           <Link className={button} to={base + 'new'}>Open case intake</Link></>}
       </CitizenSurface>
-      <CitizenSurface title="Case load" className="pro-caseload"><dl className="pro-metrics">{metrics.map(([name, count]) => <div key={name}><dt>{name}</dt><dd>{count}</dd></div>)}
-        <div><dt>Pending requests</dt><dd>{data.data.pending_count}</dd></div></dl>
+      <CitizenSurface title="Recently updated cases" className="pro-activity [&_li>a]:!py-4 [&_li>a>svg]:h-10 [&_li>a>svg]:w-10 [&_li>a>svg]:rounded-lg [&_li>a>svg]:bg-blue-50 [&_li>a>svg]:p-2 [&_li_strong]:break-words [&_li_p]:text-sm"><ul>{cases.slice(0, 4).map(item => <li key={item.id}>
+        <Link to={base + item.id + '/case-updates'}><FolderOpen size={17} /><div><strong>{item.title}</strong><p className="muted">{formatDate(item.updated_at)}</p></div></Link></li>)}</ul>
+        {!cases.length && <p className="muted">No active cases yet.</p>}</CitizenSurface>
+      </SlideUp>
+      <SlideUp className="flex min-w-0 flex-col gap-6">
+      <CitizenSurface title="Case load" className="pro-caseload"><dl className="pro-metrics !gap-3 [&>div]:!rounded-xl [&>div]:!border [&>div]:!border-slate-200 [&>div]:!bg-slate-50 [&>div]:!p-4 [&_dd]:!text-3xl [&_dd]:!font-bold [&_dt]:!text-sm motion-safe:[&>div]:transition-transform motion-safe:[&>div:hover]:-translate-y-0.5">{metrics.map(([name, count]) => <div key={name}><dt>{name}</dt><CaseCount value={count}/></div>)}
+        <div><dt>Pending requests</dt><CaseCount value={data.data.pending_count}/></div></dl>
         <Link className="text-link" to="/advocate/cases">Open My Cases</Link></CitizenSurface>
-      <CitizenSurface title="Recent evidence and drafts" className="pro-activity">
+      <CitizenSurface title="Recent evidence and drafts" className="pro-activity [&_li>a]:!py-4 [&_li>a>svg]:h-10 [&_li>a>svg]:w-10 [&_li>a>svg]:rounded-lg [&_li>a>svg]:bg-blue-50 [&_li>a>svg]:p-2 [&_li_strong]:break-words [&_li_p]:text-sm">
         {!data.data.evidence.length && !data.data.drafts.length && <p className="muted">Uploaded records and saved drafts appear here.</p>}
         <ul>{data.data.evidence.slice(0, 4).map(item => <li key={item.id}><Link to={base + item.case_id + '/documents?document=' + item.id}>
           <FileText size={17} /><div><strong>{item.name}</strong><p className="muted">{item.case_title} · {formatDate(item.at)}</p></div></Link></li>)}
           {data.data.drafts.slice(0, 2).map(item => <li key={item.id}><Link to={item.case_id ? base + item.case_id + '/reports-drafts' : '/advocate/drafting'}>
             <FileText size={17} /><div><strong>{item.title}</strong><p className="muted">Draft · {formatDate(item.updated_at)}</p></div></Link></li>)}</ul>
       </CitizenSurface>
-      <CitizenSurface title="Recently updated cases" className="pro-activity"><ul>{cases.slice(0, 4).map(item => <li key={item.id}>
-        <Link to={base + item.id + '/case-updates'}><FolderOpen size={17} /><div><strong>{item.title}</strong><p className="muted">{formatDate(item.updated_at)}</p></div></Link></li>)}</ul>
-        {!cases.length && <p className="muted">No active cases yet.</p>}</CitizenSurface>
-    </div>}</>
+      </SlideUp>
+    </StaggerContainer>}</div>
 }
 
 export function AdvocateCases() {

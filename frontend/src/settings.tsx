@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { motion, useReducedMotion } from 'motion/react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { request } from './api'
 import type { Account, PortalRole } from './api'
 import { useCitizenSession } from './citizen-session'
 import { CitizenSurface } from './citizen-ui'
+import { SlideUp } from './components/motion'
 import { useResource } from './resources'
 import { useSession } from './session'
 import { PageHeading, ResourceState } from './ui'
@@ -67,7 +69,7 @@ function ProfileForm({ value, role, onSaved }: { value: Profile; role: PortalRol
           <label>Bar Council<input name="bar_council" value={council} onChange={e => setCouncil(e.target.value)} required minLength={2} maxLength={120} /></label>
           <label>Enrolment number<input name="enrolment_number" value={enrolment} onChange={e => setEnrolment(e.target.value)} required minLength={3} maxLength={80} /></label>
           <label>Areas of practice<input name="practice" defaultValue={value.practice} maxLength={250} /></label>
-          <label>Years of experience<input name="experience" type="number" min={0} max={80} defaultValue={value.experience ?? ''} /></label>
+          <label className="sm:col-span-2">Years of experience<input name="experience" type="number" min={0} max={80} defaultValue={value.experience ?? ''} /></label>
         </>}
       </div>
       {professional && <label>Professional introduction<textarea name="introduction" rows={3} defaultValue={value.introduction} maxLength={1500} /></label>}
@@ -225,22 +227,63 @@ function ProfessionalPreferences() {
   </section>
 }
 
+const professionalSections = [
+  ['settings-profile', 'Professional profile'],
+  ['settings-photo', 'Profile image'],
+  ['settings-practice', 'Practice and availability'],
+  ['settings-security', 'Password and sessions'],
+  ['settings-privacy', 'Privacy and case access'],
+]
+
+function ProfessionalSettingsNav({ ready }: { ready: boolean }) {
+  const [active, setActive] = useState('settings-profile')
+  const nav = useRef<HTMLElement>(null)
+  const reduceMotion = useReducedMotion()
+
+  useEffect(() => {
+    if (!ready) return
+    const sections = nav.current?.parentElement?.querySelectorAll<HTMLElement>('[id^="settings-"]')
+    if (!sections?.length) return
+    const update = () => {
+      let current = sections[0].id
+      for (const section of sections) {
+        if (section.getBoundingClientRect().top > 120) break
+        current = section.id
+      }
+      setActive(current)
+    }
+    const observer = new IntersectionObserver(update, { rootMargin: '-120px 0px -55% 0px' })
+    sections.forEach(section => observer.observe(section))
+    update()
+    return () => observer.disconnect()
+  }, [ready])
+
+  return <nav ref={nav} aria-label="Professional settings sections"
+    className="sticky top-0 z-10 flex min-w-0 gap-2 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 lg:top-24 lg:flex-col lg:self-start">
+    {professionalSections.map(([id, label]) => <a key={id} href={'#' + id}
+      aria-current={active === id ? 'location' : undefined}
+      className="text-link relative isolate shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-sm lg:whitespace-normal">
+      {active === id && <motion.span aria-hidden="true" layoutId={reduceMotion ? undefined : 'professional-settings-pill'}
+        className="absolute inset-0 -z-10 rounded-lg bg-blue-50"/>}
+      {label}
+    </a>)}
+  </nav>
+}
+
 export function SettingsPage({ role }: { role: PortalRole }) {
   const resource = useResource(readProfile)
   const { setAccount } = useSession()
   const [revision, setRevision] = useState(0)
   const value = resource.data
   return <div className="phase-stack">
-    <PageHeading title="Settings" />
+    {role === 'advocate' ? <SlideUp className="[&_h1]:!text-3xl lg:[&_h1]:!text-4xl"><PageHeading title="Settings" /></SlideUp> : <PageHeading title="Settings" />}
     {role === 'citizen' && <nav className="phase-actions cit-jump-links" aria-label="Settings sections">
       <a className="text-link" href="#settings-profile">Personal profile</a><a className="text-link" href="#settings-preferences">Language and accessibility</a>
       <a className="text-link" href="#settings-privacy">Privacy and case access</a><a className="text-link" href="#settings-security">Password and sessions</a>
     </nav>}
-    {role === 'advocate' && <nav className="phase-actions cit-jump-links pro-settings-links" aria-label="Professional settings sections">
-      <a className="text-link" href="#settings-profile">Professional profile</a><a className="text-link" href="#settings-photo">Profile image</a>
-      <a className="text-link" href="#settings-practice">Practice and availability</a>
-      <a className="text-link" href="#settings-security">Password and sessions</a><a className="text-link" href="#settings-privacy">Privacy and case access</a>
-    </nav>}
+    <div className={role === 'advocate' ? 'grid min-w-0 gap-5 lg:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]' : 'contents'}>
+      {role === 'advocate' && <ProfessionalSettingsNav ready={Boolean(value)}/>}
+      <div className={role === 'advocate' ? 'grid min-w-0 gap-6 [&_[id^=settings-]]:!scroll-mt-24 [&_.panel]:!min-w-0 [&_.panel]:!p-6 lg:[&_.panel]:!p-8 [&_h2]:!mb-3 [&_h2]:!text-lg [&_h2]:!font-semibold [&_h2]:!text-slate-900 lg:[&_h2]:!text-xl [&_.form-columns]:!gap-5 [&_label]:!text-sm [&_label]:!font-medium [&_label:focus-within]:!text-blue-700 [&_input:not([type=checkbox]):not([type=file])]:!h-11 [&_input]:!rounded-xl [&_select]:!h-11 [&_select]:!rounded-xl [&_textarea]:!rounded-xl [&_textarea[name=introduction]]:!min-h-[140px] [&_input[type=file]]:!w-full [&_input[type=file]]:!border-dashed [&_input[type=file]]:!p-4 [&_input:focus-visible]:ring-4 [&_input:focus-visible]:ring-blue-100 [&_button]:justify-self-start motion-safe:[&_button:enabled:hover]:-translate-y-0.5 motion-safe:[&_button:enabled]:transition-transform' : 'contents'}>
     {!value ? <ResourceState label="account settings" error={resource.error} retry={resource.retry} /> : <>
       <ProfileForm value={value} role={role} onSaved={next => {
         if (next.account.email !== value.account.email) setRevision(previous => previous + 1)
@@ -263,5 +306,7 @@ export function SettingsPage({ role }: { role: PortalRole }) {
       </section>
       {role === 'citizen' && <div id="settings-security"><Security key={revision} revision={revision} /></div>}
     </>}
+      </div>
+    </div>
   </div>
 }
