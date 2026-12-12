@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowUp, BookOpen, Copy, Plus } from 'lucide-react'
 import { api, readableError } from '../api'
+import { AnswerExplanation } from '../components/explainability'
 import { copyAnswer, Coverage, HistoryToggle, jumpToQuestion, SourcePanel, submitOnEnter, useLatestTurn } from '../conversation-ui'
 import { useResource } from '../resources'
 import { ActionDialog, PageHeading, ResourceState, formatDate } from '../ui'
@@ -161,6 +162,9 @@ function Chat({ initialCase, id, onSelect, onChange }: {
         <p className="studio-question chat-question">{turn.question}</p>
         <Response turn={turn} />
         <div className="chat-actions">
+          <AnswerExplanation question={turn.question} method={turn.response.method} sources={turn.response.sources}
+            caseId={turn.case_id ?? undefined} limitations={turn.response.limitations}
+            context={turn.case_id ? 'This response was prepared in an authorized case context. Recorded case passages appear with the other sources.' : undefined} />
           <button className="chat-tool" onClick={() => void action.run(async () => {
             const answer = turn.response.sections.map(item => item.heading + '\n' + item.text)
               .concat(turn.response.judgments.map(item => item.title + '\n' + item.reasoning + '\n' + item.decision))

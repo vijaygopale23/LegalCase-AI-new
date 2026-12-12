@@ -2,6 +2,7 @@ import { ArrowRight, CalendarDays, ClipboardList, FileCheck2, FolderOpen, HandHe
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, readableError, request } from './api'
+import { ClassificationExplanation } from './components/explainability'
 import { useCitizenSession } from './citizen-session'
 import { CitizenNext, CitizenSources, CitizenStatus, CitizenSurface, RecordsReady, ViewSwitch, citizenCase, conversationPath, useCitizenView } from './citizen-ui'
 import { AdvocateDiscovery } from './discovery'
@@ -258,7 +259,9 @@ function Findings({ items, id }: { items: Finding[]; id: string }) {
   )}</dl>
 }
 
-export function CitizenOverview({ caseId, result }: { caseId: string; result: ReturnType<typeof useOverview> }) {
+export function CitizenOverview({ caseId, result, hasReportedAccount }: {
+  caseId: string; result: ReturnType<typeof useOverview>; hasReportedAccount: boolean
+}) {
   const immediate = useNext(caseId)
   const evidence = useResource(useCallback((signal: AbortSignal) =>
     request<EvidenceSummary>('/cases/' + caseId + '/investigation', 'GET', undefined, signal), [caseId]))
@@ -294,6 +297,7 @@ export function CitizenOverview({ caseId, result }: { caseId: string; result: Re
       <CitizenSurface title="Your situation" className="cit-situation"><p>{record.summary}</p>
         {record.outcome && <div className="cit-preferred"><strong>Your preferred outcome</strong><p>{record.outcome}</p></div>}
         <p className="muted">{record.notice}</p>
+        {hasReportedAccount && record.subtype && <ClassificationExplanation caseId={caseId} displayed={record.subtype} />}
       </CitizenSurface>
       <CitizenSurface title="What supports your case" className="cit-support">
         {docs.length ? <ul className="cit-support-list">{docs.slice(0, view.detailed ? docs.length : 3).map(item => <li key={item.id}>

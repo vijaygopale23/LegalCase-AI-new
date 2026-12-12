@@ -10,7 +10,6 @@ import './landing.css'
 
 const navigation = [['Home', 'home'], ['About', 'about'], ['For Citizens', 'for-citizens'], ['For Advocates', 'for-advocates'], ['How It Works', 'how'], ['Features', 'features']] as const
 const landingContainer = 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10'
-const landingSpacing = 'py-20 md:py-28'
 const editorialColumns = 'grid !grid-cols-1 items-center gap-12 md:!grid-cols-2 lg:gap-16'
 const balancedColumns = 'grid grid-cols-1 items-stretch gap-10 lg:grid-cols-2 lg:gap-16'
 const landingAnchor = '!scroll-mt-[var(--nav-h)] lg:snap-start'

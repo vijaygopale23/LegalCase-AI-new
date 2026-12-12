@@ -104,19 +104,30 @@ function Claims({ value, caseId, save, busy }: Props) {
         <p className="muted">{row.claim.atom.party} · {row.character}</p>
         {row.professional.review && <CitizenStatus tone={row.professional.review.reconsider ? 'attention' : 'info'}>
           {row.professional.review.reconsider ? 'Reconsideration requested' : 'Reviewed'}</CitizenStatus>}
-        <details className="professional-source" open={hash === '#claim-' + row.claim.id || undefined}><summary>Sources and professional review</summary>
+        <details className="professional-source" open={hash === '#claim-' + row.claim.id || undefined}><summary>Why this finding? · Sources and review</summary>
         <p>{row.explanation}</p>
+        {(row.supports.length > 0 || row.conflicts.length > 0 || row.qualifying.length > 0) && <div className="inquiry-badges" aria-label="Recorded source relationships">
+          {row.supports.length > 0 && <Badge status={row.supports.length + (row.status === 'partially_supported' ? ' partial matches' : ' supporting matches')} />}
+          {row.conflicts.length > 0 && <Badge status={row.conflicts.length + ' opposing matches'} />}
+          {row.qualifying.length > 0 && <Badge status={row.qualifying.length + ' qualifying matches'} />}
+        </div>}
         {row.issue_ids.map(id => <p key={id}><Link className="text-link" to={'/advocate/cases/' + caseId + '/investigation#issue-' + id}>{short(issues.get(id)?.question ?? '')}</Link></p>)}
         <References sources={row.claim.sources} caseId={caseId} />
         <div className="form-columns">
-          <div><h3>Supporting or qualifying sources</h3>{row.supports.length ?
+          <div><h3>{row.status === 'partially_supported' ? 'Partially supporting records' : 'Supporting records'}</h3>{row.supports.length ?
             row.supports.map(item => <div key={item.claim_id}><p>{item.statement}</p><References sources={item.sources} caseId={caseId} /></div>) : <p>No independent match identified.</p>}</div>
           <div><h3>Opposing sources</h3>{row.conflicts.length ?
             row.conflicts.map(item => <div key={item.claim_id}><p>{item.statement}</p><References sources={item.sources} caseId={caseId} /></div>) : <p>No opposing source identified.</p>}</div>
         </div>
         {row.qualifying.length > 0 && <div><h3>Qualifying records</h3>{row.qualifying.map(item =>
           <div key={item.claim_id}><p>{item.statement}</p><References sources={item.sources} caseId={caseId} /></div>)}</div>}
+        {!row.supports.length && !row.conflicts.length && !row.qualifying.length && <p className="muted">The available evidence is insufficient for an independent assessment of this finding.</p>}
         {row.action && <p>{row.action}</p>}
+        {value.gaps.some(gap => gap.claim_id === row.claim.id) && <details className="professional-source"><summary>Missing information</summary>
+          <ul>{value.gaps.filter(gap => gap.claim_id === row.claim.id).map((gap, i) => <li key={i}>
+            {gap.title} · {gap.reason}
+          </li>)}</ul>
+        </details>}
         <ReviewControl key={row.professional.review?.reviewed_at ?? row.professional.id} target={row.professional} caseId={caseId} save={save} busy={busy} />
         </details>
       </li>)}</ul> : <p className="muted">There are no claims matching this view.</p>}

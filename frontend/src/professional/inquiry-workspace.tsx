@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { useResource } from '../resources'
 import { ResourceState } from '../ui'
 import { CitizenStatus } from '../citizen-ui'
+import { WhatIfAnalysis } from '../components/explainability'
 import { ActionFeedback, Badge, useAction } from '../workbench/common'
 import { inquiry } from './inquiry-api'
 import type { Inquiry, Target } from './inquiry-api'
@@ -88,7 +89,7 @@ function Investigation({ value, caseId, save, busy }: { value: Inquiry; caseId: 
   </>
 }
 
-export function AdvocateInquiry({ caseId, section }: { caseId: string; section: string }) {
+export function AdvocateInquiry({ caseId, section, hasReportedAccount }: { caseId: string; section: string; hasReportedAccount: boolean }) {
   const map = section === 'mind-map'
   const { data, setData, error, retry } = useInquiry(caseId, map)
   const { hash } = useLocation()
@@ -113,6 +114,7 @@ export function AdvocateInquiry({ caseId, section }: { caseId: string; section: 
     <ActionFeedback action={action} />
     <div className="inquiry-map-tools"><button className={smallButton} onClick={() => void action.run(async () =>
       setData(await inquiry.read(caseId, undefined, map)), 'Current investigation loaded.')} disabled={action.busy}>Refresh findings</button>
+      {section === 'investigation' && hasReportedAccount && <WhatIfAnalysis caseId={caseId} />}
       {action.busy && <span role="status">Working…</span>}</div>
     {section !== 'evidence-analysis' && data.notice && <p className="muted">{data.notice}</p>}
     {section === 'evidence-analysis' && <Evidence value={data} caseId={caseId} save={save} busy={action.busy} />}

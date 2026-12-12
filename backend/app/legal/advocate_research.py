@@ -9,12 +9,14 @@ import pymupdf
 from ..config import ROOT
 from ..documents.professional import judgment
 from ..intelligence.conversation import FAULT, NEW_EVIDENCE, components_for, explicit_topic, plan_for
+from ..intelligence.chat_triage import log_route, reporting_reference, safety_context, safety_steps, semantic_topic
 from ..intelligence.criminal_procedure import complaint_comparison
-from ..intelligence.interview import OUTSIDE, URGENT
+from ..intelligence.interview import OUTSIDE
 from ..intelligence.legal_intent import choose_case_findings, referenced_sections
 from ..intelligence.matter import identify_matter
 from ..intelligence.numbers import monetary_facts
 from ..intelligence.resolution.legal import TOPICS, citation, commission_band, commission_thresholds, topic_material
+from ..intelligence.service_complaints import banking_steps, current_bank_context, financial_fraud, wages_steps
 from ..workbench.inquiry_research import precedents_for
 from ..workbench.types import Source
 from .sources import SOURCE_BY_KEY, checked_passage
@@ -96,7 +98,9 @@ def route(question, older, case_text):
     explicit = explicit_topic(question)
     recent = next((item for item in reversed(older) if (item.get("domain") or item.get("judgment_keys"))
                    and (not explicit or item.get("domain") == explicit)), {})
-    follow = not explicit and (matches(FOLLOW_UP, text) or NEW_EVIDENCE.search(text) or plan_for([{"question": question}]).modifier)
+    banking_follow = older and older[-1].get("domain") == "banking" and matches(
+        r"\b(?:complaint|service request|ticket|no reply|no response|escalat\w*|nodal officer|error code)\b", text)
+    follow = not explicit and (banking_follow or matches(FOLLOW_UP, text) or NEW_EVIDENCE.search(text) or plan_for([{"question": question}]).modifier)
     if follow and recent:
         return recent.get("domain", ""), text, recent.get("maharashtra", False)
     if not explicit and case_text:
@@ -150,6 +154,11 @@ def respond(question, mode, history, context, service, prior=()):
     if context:
         analysis += " " + " ".join(issue.question for issue in context.issues[:8])
     domain, text, previous_state = route(question, history, analysis)
+    explicit = explicit_topic(question)
+    fraud = financial_fraud(question) and domain != "foreign" and not matches(FOREIGN, question)
+    safety = safety_context(question, history if not (explicit or fraud) else ()) if domain != "foreign" and not matches(FOREIGN, question) else None
+    if not domain and not safety and mode != "judgment" and not referenced_sections(question):
+        domain = semantic_topic(service.retrieval, question)
     requested = components_for(question)
     if NEW_EVIDENCE.search(question):
         requested.add("proof")
@@ -166,17 +175,48 @@ def respond(question, mode, history, context, service, prior=()):
     sources = {}
     special = domain in {"criminal", "employment", "family", "financial", "foreign", "definition", "banking", "insurance"}
     unknown_judgment = matches(NAMED_JUDGMENT, question) and not any(matches(pattern, question) for pattern in JUDGMENT_KEYS.values())
-    urgent = bool(URGENT.search(question))
-    if urgent:
-        add("urgent", "Immediate safety", "Seek local emergency assistance if anyone is in immediate danger. Research can continue when it is safe.")
-        topics = ("emergency",)
-    elif matches(FOREIGN, question):
+    urgent = bool(safety or fraud)
+    if safety:
+        domain = safety.domain
+        body, verified = safety_steps(service.retrieval, safety, question, professional=True)
+        sources.update({item["id"]: item for item in verified})
+        add("urgent", "Immediate steps and reporting", body, sources)
+        if safety.domain in {"coercion", "physical-threat"}:
+            from .grievances import grievance_sources
+            provisions = grievance_sources(service.retrieval, "intimidation")
+            if safety.domain == "coercion" and safety.demanded:
+                extortion = grievance_sources(service.retrieval, "extortion")
+                if extortion:
+                    add("extortion", "Potential extortion issue",
+                        "For conduct governed by the Bharatiya Nyaya Sanhita, Section 308 distinguishes dishonest inducement leading to delivery from putting or attempting to put someone in fear in order to extort. Verify the threat, purpose and any transfer separately.",
+                        [item["id"] for item in extortion])
+                    sources.update({item["id"]: item for item in extortion})
+            if provisions:
+                sources.update({item["id"]: item for item in provisions})
+                add("intimidation", "Potential criminal intimidation issue",
+                    "If the Bharatiya Nyaya Sanhita governs the incident, compare the original words and context with Section 351, including the alleged threat of harm and the intent to cause alarm or compel action.",
+                    [item["id"] for item in provisions])
+    elif matches(FOREIGN, question) or domain == "foreign":
         add("coverage", "Jurisdiction outside coverage", "The local Indian source collection cannot answer this jurisdiction reliably.")
+    elif fraud:
+        domain = "banking"
+        verified = reporting_reference(service.retrieval, "fraud")
+        sources.update({item["id"]: item for item in verified})
+        reporting = " In India, call 1930 and file through the National Cybercrime Reporting Portal (cybercrime.gov.in)." if verified else ""
+        add("fraud", "Report suspected financial fraud promptly",
+            "Contact the bank through its official fraud channel now and ask it to secure the affected payment access. Keep the transaction reference, screenshots and reporting acknowledgement." + reporting, sources)
     elif domain == "criminal":
         body, verified = complaint_comparison(service.retrieval, question)
         sources.update({item["id"]: item for item in verified})
         add("criminal-procedure", "Police complaint procedure", body, sources)
-    elif domain in ("banking", "insurance") and not unknown_judgment:
+    elif domain == "banking" and not unknown_judgment:
+        body, verified = banking_steps(service.retrieval, question, current_bank_context(question, history))
+        sources.update({item["id"]: item for item in verified})
+        add("grievance", "Banking complaint and escalation", body, sources)
+        if referenced_sections(question):
+            add("unverified-provision", "Requested provision needs verification",
+                "The linked complaint guidance establishes a procedure. Verify the exact provision and version separately before relying on it.")
+    elif domain == "insurance" and not unknown_judgment:
         from .grievances import grievance_sources
         sources.update({source["id"]: source for source in grievance_sources(service.retrieval, domain)})
         if sources:
@@ -189,7 +229,11 @@ def respond(question, mode, history, context, service, prior=()):
             estimate = period_calculation(text, domain)
             if estimate:
                 add("pay", "Reported wage arrears", estimate + ". Assumes each stated month remains wholly unpaid. Reconcile payslips with employer credits and deductions.")
-        add("coverage", "Insufficient verified coverage", "The local collection does not establish the governing provision for this question. Provide the relevant Indian Act, jurisdiction or official citation to narrow the research.")
+            body, verified = wages_steps(service.retrieval, question)
+            if body:
+                sources.update({item["id"]: item for item in verified})
+                add("wage-complaint", "Document and escalate unpaid wages", body, sources)
+        add("coverage", "Governing provision requires verification", "Identify the work location or relevant jurisdiction, applicable law and its version before relying on a provision.")
     elif unknown_judgment:
         add("judgments-unavailable", "Requested judgment could not be verified", "I could not verify the cited case in the registered collection. Check the party names, court and neutral citation before relying on the premise.")
     else:
@@ -396,9 +440,11 @@ def respond(question, mode, history, context, service, prior=()):
     coverage = {"proof": bool(ids & {"assessment", "case-relevant-facts", "technical-follow-up"}), "rights": bool(grounded),
                 "forum": bool(ids & {"jurisdiction-bands", "law-rent_forum"}), "time": bool(ids & {"law-limit", "law-historical_limit"}),
                 "remedy": bool(ids & {"law-repair", "law-replacement", "law-refund", "law-compensation", "law-historical_relief"}),
-                "filing": bool(ids & {"law-complaint", "law-portal", "law-historical_complaint", "criminal-procedure"}),
+                "filing": bool(ids & {"law-complaint", "law-portal", "law-historical_complaint", "criminal-procedure", "grievance", "fraud", "wage-complaint"}),
                 "agreement": "assessment" in ids or "case-relevant-facts" in ids, "compare": bool(ids & {"comparison", "case-discrepancies"}),
                 "judgment": bool(judgments), "arguments": bool(ids & {"opposing-arguments", "technical-follow-up"}), "draft": bool(handoff)}
+    log_route(service.settings.environment, "advocate", domain, "urgent" if urgent else "ordinary",
+              "local", "advocate_local_policy", False, sources.values())
     return {"sections": sections, "sources": list(sources.values()), "judgments": judgments, "domain": domain,
             "handoff": handoff, "components": [{"id": key, "status": "answered" if coverage.get(key) else "limited"} for key in sorted(requested)],
             "maharashtra": maharashtra, "judgment_keys": keys, "limitations": LIMIT, "method": "Local source analysis",

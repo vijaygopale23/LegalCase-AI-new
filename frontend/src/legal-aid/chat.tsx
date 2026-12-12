@@ -4,6 +4,7 @@ import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowUp, Copy, MessageSquare, Plus, Trash2 } from 'lucide-react'
 import { request } from '../api'
+import { AnswerExplanation } from '../components/explainability'
 import { copyAnswer, Coverage, HistoryToggle, jumpToQuestion, SourcePanel, submitOnEnter, useLatestTurn } from '../conversation-ui'
 import type { AnswerComponent } from '../conversation-ui'
 import type { Reference } from '../professional/studio-api'
@@ -18,6 +19,7 @@ const languages = { auto: 'Detect automatically', en: 'English', hi: 'Hindi', mr
 type Conversation = { id: string; title: string; language: Language; case_id: string | null }
 type Turn = { id: string; question: string; request_id: string; status: string; fictional?: boolean; response: {
   text?: string; language?: Exclude<Language, 'auto'>; mode?: string; sources?: Reference[]; priority?: string; components?: AnswerComponent[]
+  context?: { facts?: { account: string; state: string }[] }; topic?: string; fallback_reason?: string
 } }
 type Detail = Conversation & { turns: Turn[] }
 type Prompt = { request_id: string; question: string; fictional: boolean }
@@ -44,7 +46,18 @@ function Answer({ turn, retry, stop, busy }: { turn: Turn; retry: () => void; st
       : result.mode === 'local-fallback' ? 'Local guidance · Gemini unavailable' : 'Local legal guidance'}</p>
     <div lang={result.language === 'hinglish' ? 'hi-Latn' : result.language}><TextBlocks text={result.text ?? ''} /></div>
     <Coverage items={result.components} />
-    <div className="chat-actions"><SourcePanel sources={result.sources ?? []} /><button className="chat-tool" type="button" onClick={async () => {
+    <div className="chat-actions"><SourcePanel sources={result.sources ?? []} />
+      <AnswerExplanation question={turn.question} sources={result.sources ?? []}
+        method={result.mode === 'gemini-assisted' ? 'Gemini helped organize locally verified guidance for this fictional message.'
+          : result.mode === 'local-fallback' ? 'Local guidance was used after Gemini assistance was unavailable.'
+            : result.mode === 'local' ? 'This answer was prepared using local guidance.' : undefined}
+        context={result.context?.facts?.length ? 'Reported statements from the conversation informed the reply. These statements still require verification.' : undefined}
+        facts={result.context?.facts?.flatMap(item => typeof item?.account === 'string' && item.account !== turn.question ? [item.account] : [])}
+        limitations={result.mode === 'local-fallback' ? result.fallback_reason : undefined}
+        missingSources={result.topic === 'rental'
+          ? 'No legal passage was recorded for this rental answer. A deposit dispute depends on the applicable jurisdiction and the terms of the agreement.'
+          : undefined} />
+      <button className="chat-tool" type="button" onClick={async () => {
       try { await copyAnswer(result.text ?? ''); setCopy('Copied.') }
       catch { setCopy('Select and copy the response text.') }
     }}><Copy size={16} aria-hidden="true" /> Copy response</button><small role="status">{copy}</small></div>

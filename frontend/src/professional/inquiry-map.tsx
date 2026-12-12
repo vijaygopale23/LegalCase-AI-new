@@ -232,11 +232,14 @@ function MapView({ graph, caseId, targets, save, busy, allowExport }: MapProps &
         {detail.id !== graph.root && links.length > 0 && <button className={smallButton} aria-pressed={!!focused}
           onClick={() => { setHighlight(!highlight); fitAfterUpdate() }}>{highlight ? 'Clear evidence highlight' : 'Highlight connected evidence'}</button>}
         {focused && focusedNeighbors.length > 8 && <p className="muted">Eight connected nodes are shown. The list includes further relationships.</p>}
-        {!!links.length && <details className="professional-source"><summary>Linked findings and evidence ({links.length})</summary>
+        {!!links.length && <details className="professional-source"><summary>Why are these connected? ({links.length})</summary>
           <ul className="professional-list">{links.slice(0, 24).map(edge => {
             const other = index.get(edge.source === detail.id ? edge.target : edge.source)
             return other && <li key={[edge.source, edge.kind, edge.target].join('|')}><button className="text-link" onClick={() => select(other.id)}>{other.label}</button>
-              <p><strong>{edge.kind}</strong> {edge.explanation}</p><References sources={edge.sources} caseId={caseId} /></li>
+              <p><Badge status={label(edge.kind)} /></p><p>{edge.explanation}</p>
+              {other.status && <p className="muted">Linked finding · {label(other.status)}</p>}
+              {edge.sources.length > 0 ? <References sources={edge.sources} caseId={caseId} /> :
+                <p className="muted">No separate source reference is recorded for this relationship.</p>}</li>
           })}</ul></details>}
         {review && <ReviewControl key={review.id + review.basis + review.review?.reviewed_at} target={review} caseId={caseId} save={save} busy={busy} />}
       </aside>}

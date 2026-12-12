@@ -77,7 +77,7 @@ function ClaimReview({ row, id, onSave }: { row: Row; id: string; onSave: (resul
   }
 
   return <details className="cit-source">
-      <summary>Sources and review</summary>
+      <summary>Why this finding? · Sources and review</summary>
       <div className="evidence-details">
         <p>{row.explanation}</p>
         {row.action && <p className="muted">{row.action}</p>}
@@ -85,6 +85,7 @@ function ClaimReview({ row, id, onSave }: { row: Row; id: string; onSave: (resul
         {row.supports.length > 0 && <><h3>{row.status === 'partially_supported' ? 'Related records' : 'Supporting records'}</h3><Links items={row.supports} id={id} /></>}
         {row.conflicts.length > 0 && <><h3>Conflicting accounts</h3><Links items={row.conflicts} id={id} /></>}
         {row.qualifying.length > 0 && <><h3>Qualifying records</h3><Links items={row.qualifying} id={id} /></>}
+        {!row.supports.length && !row.conflicts.length && !row.qualifying.length && <p className="muted">The account is available. Independent evidence is insufficient to fully explain this finding.</p>}
         <ActionFeedback action={action} />
         <form className="form-stack evidence-review" key={row.revision + row.review_note + row.clarification} onSubmit={event => void submit(event)}>
           <label>Review note <span className="optional-label">Optional</span><textarea name="note" rows={2} maxLength={2200} defaultValue={row.review_note} /></label>

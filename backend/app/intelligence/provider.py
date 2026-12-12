@@ -22,6 +22,7 @@ Output = TypeVar("Output", bound=BaseModel)
 
 _ANALYSIS_LOCKS = tuple(Lock() for _ in range(32))
 _LOGGER = logging.getLogger(__name__)
+_CHAT_PROVIDER_LOGGER = logging.getLogger("uvicorn.error.legalcase.provider")
 
 
 def analysis_lock(identifier: str):
@@ -29,7 +30,9 @@ def analysis_lock(identifier: str):
 
 
 class GenerationUnavailable(Exception):
-    pass
+    def __init__(self, message, category="provider_error"):
+        super().__init__(message)
+        self.category = category
 
 
 def fingerprint(*parts: object) -> str:
@@ -71,29 +74,35 @@ class Gemini:
         for attempt in range(2):
             try:
                 response = self.client.models.generate_content(model=self.model, contents=contents, config=config)
-                return schema.model_validate_json(response.text or "")
+                output = schema.model_validate_json(response.text or "")
+                if self.settings.environment == "development":
+                    usage = getattr(response, "usage_metadata", None)
+                    _CHAT_PROVIDER_LOGGER.info("Gemini structured response model=%s input_tokens=%s output_tokens=%s",
+                                 getattr(response, "model_version", None) or self.model,
+                                 getattr(usage, "prompt_token_count", None), getattr(usage, "candidates_token_count", None))
+                return output
             except errors.APIError as error:
                 code = error.code
                 _LOGGER.info("Gemini request rejected (status=%s attempt=%d)", code if isinstance(code, int) else "unknown", attempt + 1)
                 if code in (500, 502, 503, 504) and attempt == 0:
                     continue
                 if code == 429:
-                    raise GenerationUnavailable("Gemini reached its rate limit or quota. Try again later.") from None
+                    raise GenerationUnavailable("Gemini reached its rate limit or quota. Try again later.", "rate_limit") from None
                 if code in (400, 401, 403, 404):
-                    raise GenerationUnavailable("Gemini rejected the request. Check the API key and configured model.") from None
-                raise GenerationUnavailable("Gemini is temporarily unavailable. Try again later.") from None
+                    raise GenerationUnavailable("Gemini rejected the request. Check the API key and configured model.", "rejected") from None
+                raise GenerationUnavailable("Gemini is temporarily unavailable. Try again later.", "provider_unavailable") from None
             except (httpx2.TimeoutException, httpx.TimeoutException, TimeoutError):
                 _LOGGER.info("Gemini request timed out")
-                raise GenerationUnavailable("Gemini timed out. Try again when the service is available.") from None
+                raise GenerationUnavailable("Gemini timed out. Try again when the service is available.", "timeout") from None
             except (httpx2.ConnectError, httpx.ConnectError):
                 _LOGGER.info("Gemini connection failed (attempt=%d)", attempt + 1)
                 if attempt == 0:
                     continue
-                raise GenerationUnavailable("Gemini could not be reached. Try again later.") from None
+                raise GenerationUnavailable("Gemini could not be reached. Try again later.", "connection") from None
             except (httpx2.TransportError, httpx.TransportError, OSError):
                 _LOGGER.info("Gemini transport failed")
-                raise GenerationUnavailable("Gemini could not be reached. Try again later.") from None
+                raise GenerationUnavailable("Gemini could not be reached. Try again later.", "transport") from None
             except (ValidationError, ValueError, TypeError):
                 _LOGGER.info("Gemini response failed schema validation")
-                raise GenerationUnavailable("Gemini returned a response that could not be validated.") from None
+                raise GenerationUnavailable("Gemini returned a response that could not be validated.", "schema") from None
         raise GenerationUnavailable("Gemini is temporarily unavailable.")

@@ -238,13 +238,13 @@ function CaseWorkspace({ role, id, edit }: { role: PortalRole; id: string; edit:
       <Link key={name} className="button button-outline button-small" aria-current={name === view ? 'page' : undefined}
         to={name === 'messages' ? messagesPath : casePath + '/' + section + '?view=' + name}>{label}</Link>)}</nav>}
     <Suspense fallback={<p role="status" className="loading-state">Loading case section…</p>}>
-    {section === 'overview' && (citizen ? <CitizenOverview caseId={id} result={preparation} /> : <ProfessionalOverview caseId={id} />)}
+    {section === 'overview' && (citizen ? <CitizenOverview caseId={id} result={preparation} hasReportedAccount={Boolean(data.description.trim())} /> : <ProfessionalOverview caseId={id} />)}
     {view === 'documents' && (citizen ? <CitizenDocuments caseId={id} /> : <ProfessionalDocuments caseId={id} canEdit={data.can_edit} />)}
     {citizen && view === 'interview' && <CitizenPreparation caseId={id} />}
     {citizen && view === 'evidence' && <CitizenEvidence caseId={id} />}
     {citizen && view === 'roadmap' && <CitizenResolution caseId={id} />}
     {!citizen && (section === 'mind-map' || section === 'evidence-analysis' || (section === 'investigation' && view !== 'notes')) &&
-      <AdvocateInquiry key={section} caseId={id} section={section} />}
+      <AdvocateInquiry key={section} caseId={id} section={section} hasReportedAccount={Boolean(data.description.trim())} />}
     {view === 'notes' && !citizen && <PrivateNotes caseId={id} />}
     {view === 'share' && citizen && <SharePanel caseId={id} />}
     {citizen && view === 'complaints' && <CitizenDrafts caseId={id} />}

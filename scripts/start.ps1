@@ -29,7 +29,7 @@ $occupied = $listeners | Where-Object {
     $_.Address -in @([Net.IPAddress]::Loopback, [Net.IPAddress]::Any, [Net.IPAddress]::IPv6Any)
 } | Select-Object -First 1
 if ($occupied) {
-    throw "Port $($occupied.Port) is already in use. Set LEGALCASE_FRONTEND_PORT or LEGALCASE_API_PORT to a free port before running start.cmd."
+    throw "Port $($occupied.Port) is already in use. If LegalCase-AI is already running, stop it with Ctrl+C in its launcher and run start.cmd again to load backend changes. For a different service, set LEGALCASE_FRONTEND_PORT or LEGALCASE_API_PORT to a free port."
 }
 
 $logs = Join-Path $root 'data\logs'
@@ -54,6 +54,20 @@ try {
     }
     $backend.Refresh()
     if (-not $ready -or $backend.HasExited) { throw "The API failed to start. See $backendError." }
+
+    # The protected endpoint should challenge an anonymous request even when OpenAPI is disabled.
+    $xaiStatus = 0
+    try {
+        $probe = Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 -Uri (
+            "http://127.0.0.1:${apiPort}/api/xai/cases/00000000-0000-0000-0000-000000000000/classification"
+        )
+        $xaiStatus = [int]$probe.StatusCode
+    } catch {
+        if ($_.Exception.Response) { $xaiStatus = [int]$_.Exception.Response.StatusCode }
+    }
+    if ($xaiStatus -ne 401) {
+        throw "The backend did not register the expected XAI routes (classification probe status $xaiStatus). See $backendError."
+    }
 
     Write-Host 'SQLite migrations and API health check completed.'
     Write-Host "LegalCase-AI is starting at http://127.0.0.1:$frontendPort. Press Ctrl+C to stop."

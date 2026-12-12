@@ -115,7 +115,8 @@ def test_advocate_exact_and_multipart_answers_have_distinct_support(client):
     unknown = question(client, path, "What does Section 39(1)(xyz) of the Consumer Protection Act, 2019 say?")["response"]
     assert not unknown["sources"] and "39(1)(xyz)" in str(unknown)
     unrelated = question(client, path, "How should I recover unpaid wages from my employer?")["response"]
-    assert unrelated["domain"] == "employment" and not unrelated["sources"]
+    assert unrelated["domain"] == "employment"
+    assert all("labour.gov.in" in item["link"] for item in unrelated["sources"])
     unknown_case = question(client, path, "Explain Imaginary Supplier v. Invented Buyer, 2099 INSC 9999.", "judgment")["response"]
     assert not unknown_case["judgments"] and not unknown_case["sources"]
     request = "Prepare a legal research memorandum on consumer warranty remedies and limitation."

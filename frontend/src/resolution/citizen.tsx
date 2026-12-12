@@ -253,7 +253,7 @@ export function CitizenResolution({ caseId }: { caseId: string }) {
     <CitizenSurface title="Your relevant legal rights"><p>{result.coverage}</p>
       {result.rights.length > 0 && <ul className="resolution-list">{result.rights.map(right => <li key={right.heading}>
         <h3>{right.heading}</h3><p>{right.meaning}</p><p className="muted">{right.conditions}</p>
-        <details className="cit-source" open={view.detailed || undefined}><summary>How this may apply and legal sources</summary>
+        <details className="cit-source" open={view.detailed || undefined}><summary>{right.sources.length ? 'Why this law? · Applicability and sources' : 'How this may apply'}</summary>
           <p>{right.relevance}</p><CitizenStatus tone="attention">{right.applicability === 'potential' ? 'Potentially applicable' : 'Applicability to confirm'}</CitizenStatus>
           <OfficialSources items={right.sources} />
         </details>

@@ -25,7 +25,7 @@ EVIDENCE_TASKS = {
 def evidence_question(question, language, task=None):
     """Practical record handling when the requested legal rule is unavailable."""
     if task == "credit" or (
-        re.search(r"credit|voucher|offer|promis\w*|screenshot|pending adjustment", question, re.I)
+        re.search(r"\b(?:credit|voucher|offer\w*|screenshot|pending adjustment)\b|\bpromis\w*\s+(?:(?:a|the|me|us|an)\s+)?(?:refund|reversal|cash|money back)\b", question, re.I)
         and re.search(r"refund|reversal|cash|repaid|money back|paid me|settled", question, re.I)
     ) or re.search(r"(?:परतावा|धनवापसी).{0,110}(?:बँक|बैंक|खात)", question):
         return words(language, "Record an offer of credit separately from a refund received. Check whether you accepted it, what restrictions apply and whether money reached your account. Keep the offer and the payment statement when calculating the outstanding balance.",

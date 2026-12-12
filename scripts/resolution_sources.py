@@ -39,9 +39,17 @@ class VisibleText(HTMLParser):
 
 
 HTML_MARKERS = {
+    "cyber-reporting": {"reporting": (r"public to report incidents pertaining to all types of cyber crimes",)},
+    "women-support": {"support": (r"Women Helpline can be contacted.{0,140}\b181\b", r"Women Helpline provides.{0,260}One Stop Centres")},
+    "bns-safety": {"308": (r"^308\.\s*\(1\) Whoever intentionally puts", r"^\(3\) Whoever, in order to the committing of extortion"),
+                   "351": (r"^351\.+\s*\(1\) Whoever threatens another",)},
     "insurance-grievance": {"insurer": (r"approach the Grievance Redressal Officer", r"written acknowledgement of your complaint"),
                            "tracking": (r"registration of complaint in Bima Bharosa", r"status of the complaint.*insurer system")},
     "bank-grievance": {"complaint": (r"complaint can be filed before the RBI Ombudsman if",)},
+    "upi-setup": {"registration": (r"SIM card which has the mobile number registered",),
+                  "transactions": (r"raise disputes in case of failed/pending transactions",)},
+    "airtel-bank-complaints": {"levels": (r"submit the online complaint form", r"you are not satisfied.{0,35}resolution provided at level\s*[12]")},
+    "wage-grievance": {"wages": (r"Delay in Payments|unauthori[sz]ed deduction|SAMADHAN Portal is a digital initiative",)},
     "financial-fraud": {"reporting": (r"financial fraud.{0,45}1930|report a cybercrime",)},
     "mh-consumer-preparation": {
         "paper": (r"A4/laser paper", r"Begin the complaint halfway down"),
@@ -91,7 +99,7 @@ def read_html(data: bytes, source: OfficialSource) -> dict:
             if active in source.sections:
                 buckets[active, None].append(line)
         return buckets
-    blocks = list(dict.fromkeys(line for line in cleaned if len(line) >= 20))
+    blocks = list(dict.fromkeys(line for line in cleaned if len(line) >= (15 if source.key == "wage-grievance" else 20)))
     return {(section, None): [line[:1500] for line in blocks
                                if any(re.search(pattern, line, re.I) for pattern in patterns)][:8]
             for section, patterns in HTML_MARKERS[source.key].items()}

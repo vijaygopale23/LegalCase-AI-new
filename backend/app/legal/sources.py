@@ -23,6 +23,26 @@ class OfficialSource:
 
 OFFICIAL_SOURCES = (
     OfficialSource(
+        "cyber-reporting", "cyber-response.html", "National Cybercrime Response Mechanism", "India",
+        "Ministry of Home Affairs statement of 22 July 2026",
+        "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2287674&lang=1&reg=1",
+        "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2287674&lang=1&reg=1", ("reporting",),
+        "Ministry of Home Affairs via Press Information Bureau", "guidance", "html",
+    ),
+    OfficialSource(
+        "bns-safety", "bns-safety.html", "The Bharatiya Nyaya Sanhita, 2023", "India (Central Act)",
+        "Act No. 45 of 2023, selected provisions effective 1 July 2024",
+        "https://www.indiacode.nic.in/handle/123456789/20062",
+        "https://www.ncrb.mha.gov.in/uploads/SankalanPortal/ChaptersBNS.html", ("308", "351"),
+        "National Crime Records Bureau, Ministry of Home Affairs", "legislation", "html", date(2024, 7, 1),
+    ),
+    OfficialSource(
+        "women-support", "women-helpline.html", "Women Helpline and One Stop Centre referrals", "India",
+        "Official Women Helpline guidance", "https://wcd.gov.in/women/help",
+        "https://wcd.gov.in/women/help", ("support",),
+        "Ministry of Women and Child Development", "guidance", "html",
+    ),
+    OfficialSource(
         "insurance-grievance", "bima-bharosa-faq.html", "Bima Bharosa grievance FAQ", "India",
         "Official policyholder guidance, FAQ snapshot", "https://bimabharosa.irdai.gov.in/Home/FAQ",
         "https://bimabharosa.irdai.gov.in/Home/FAQ", ("insurer", "tracking"),
@@ -33,6 +53,24 @@ OFFICIAL_SOURCES = (
         "RBI publication on the 2026 Scheme", "https://www.rbi.org.in/CommonPerson/english/Scripts/PressReleases.aspx?Id=3407",
         "https://www.rbi.org.in/CommonPerson/english/Scripts/PressReleases.aspx?Id=3407", ("complaint",),
         "Reserve Bank of India", "guidance", "html",
+    ),
+    OfficialSource(
+        "upi-setup", "bhim-upi-setup.html", "BHIM UPI setup and transaction guidance", "India",
+        "Official BHIM setup guide", "https://www.bhimupi.org.in/what-we-do",
+        "https://www.bhimupi.org.in/what-we-do", ("registration", "transactions"),
+        "NPCI BHIM Services Limited", "guidance", "html",
+    ),
+    OfficialSource(
+        "airtel-bank-complaints", "airtel-bank-complaints.html", "Airtel Payments Bank complaint escalation", "India",
+        "Official bank contact and escalation page", "https://www.airtelpayments.bank.in/static/contact-us",
+        "https://www.airtelpayments.bank.in/static/contact-us", ("levels",),
+        "Airtel Payments Bank", "guidance", "html",
+    ),
+    OfficialSource(
+        "wage-grievance", "labour-samadhan.html", "Ministry of Labour and Employment – SAMADHAN States", "India",
+        "Official grievance portal directory", "https://apps.labour.gov.in/state-samadhan/",
+        "https://apps.labour.gov.in/state-samadhan/", ("wages",),
+        "Ministry of Labour and Employment", "guidance", "html",
     ),
     OfficialSource(
         "mh-rent", "rent.pdf", "The Maharashtra Rent Control Act, 1999", "Maharashtra",

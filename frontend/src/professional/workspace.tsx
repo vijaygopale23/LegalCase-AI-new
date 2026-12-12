@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CitizenStatus, CitizenSurface } from '../citizen-ui'
+import { ClassificationExplanation } from '../components/explainability'
 import { phase2 } from '../phase2/api'
 import type { DocumentDetail } from '../phase2/api'
 import { acceptedDocuments, preparationApi, validDocument } from '../preparation/api'
@@ -113,6 +114,7 @@ export function ProfessionalOverview({ caseId }: { caseId: string }) {
       {value.summary && <p>{value.summary}</p>}
       {final && <div className="pro-case-update"><strong>Final disposition</strong><p>{final.value}</p><Passage source={final.source} caseId={caseId} /></div>}
       {value.reported_account && <details className="professional-source"><summary>Original case account</summary><p className="description-text">{value.reported_account}</p></details>}
+      {value.reported_account && value.subtype && <ClassificationExplanation caseId={caseId} displayed={value.subtype} />}
       {!court && value.objective && <p><strong>Requested outcome</strong> {value.objective}</p>}
     </CitizenSurface>
     <CitizenSurface title="Investigation priorities">

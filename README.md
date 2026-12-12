@@ -4,7 +4,18 @@ LegalCase-AI is an academic case management and legal technology project for cit
 
 ## Run on Windows
 
-The [comprehensive QA report](FINAL_QA_REPORT.md) records the tested workflows, answer-quality limitations, and evidence locations. To refresh the two public grievance sources in an existing development installation, run `.\.venv\Scripts\python.exe -m scripts.ingest_legal --download --only bank-grievance --only insurance-grievance` from the project directory.
+The [comprehensive QA report](FINAL_QA_REPORT.md) records the tested workflows, answer-quality limitations, and evidence locations. To install the public grievance sources in an existing development installation, run the following from the project directory.
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.ingest_legal --download --only bank-grievance --only insurance-grievance --only airtel-bank-complaints --only upi-setup --only wage-grievance
+```
+
+If Python cannot validate the SAMADHAN site's certificate on Windows, download the same registered page using Windows certificate validation and ingest the cached file.
+
+```powershell
+Invoke-WebRequest -UseBasicParsing 'https://apps.labour.gov.in/state-samadhan/' -OutFile 'data/legal-sources/labour-samadhan.html'
+.\.venv\Scripts\python.exe -m scripts.ingest_legal --only wage-grievance
+```
 
 Install Python 3.11 or later and Node.js 20.19 or later with npm. From the project directory, run the following in PowerShell or Command Prompt.
 

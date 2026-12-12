@@ -10,7 +10,7 @@ from .numbers import monetary_facts
 
 DOMAINS = {
     "insurance": r"\b(?:insurer|insurance policy|policyholder|insurance claim|बीमा|विमा)\b",
-    "banking": r"\b(?:bank (?:debited|charged|refused)|banking ombudsman|duplicate debit|(?:card|account) debit|bank complaint|bank grievance)\b",
+    "banking": r"\b(?:payments banks?|bank account|bank (?:debited|charged|refused)|banking ombudsman|rbi ombudsman|duplicate debit|(?:card|account) debit|bank complaint|bank grievance|net banking|mobile banking|upi|unified payments interface)\b|यूपीआई|यूपीआय",
     "foreign": r"\b(?:canadian|canada|united states|united kingdom|australia|singapore|california)\b",
     "criminal": r"\b(?:fir|bnss|crpc|zero fir|non[ -]cogni[sz]able|cogni[sz]able offence|nc complaint|police (?:report|complaint)|bharatiya nagarik suraksha sanhita)\b|एफआईआर|एफआयआर|अदखलपात्र",
     "employment": r"\b(?:labour court|unpaid (?:wages|salary)|employee|termination of employment|retrenchment|employment law|gratuity)\b|वेतन|नौकरी",
@@ -40,10 +40,17 @@ def explicit_topic(text):
     from .matter import COURSE, INTERRUPTED, equipment_hire, order_dispute
     if DEFINITION.search(text) and (not re.search(r"\b(?:consumer|rental|contract)\b", text, re.I) or "affidavit" in text.lower()):
         return "definition"
-    if re.search(r"\b(?:salary|wages?|paycheques?|paychecks?)\b", text, re.I) and re.search(r"\b(?:unpaid|outstanding|overdue|not paid|owed|withheld|monthly|employer|paid half)\b", text, re.I):
+    if re.search(DOMAINS["foreign"], text, re.I):
+        return "foreign"
+    if re.search(r"\b(?:salary|wages?|paycheques?|paychecks?)\b", text, re.I) and re.search(r"\b(?:unpaid|outstanding|overdue|not (?:been )?paid|owed|withheld|monthly|employer|paid half|late|delay\w*|payroll|hasn.t paid)\b", text, re.I):
         return "employment"
     if order_dispute(text) or equipment_hire(text) or COURSE.search(text) and INTERRUPTED.search(text):
         return "consumer"
+    # An explicit dispute with a landlord remains a rental matter even if UPI paid the deposit.
+    if re.search(r"\b(?:landlord|tenancy|lease|rental|rent agreement)\b|घरमालक|भाडे", text, re.I) and not re.search(
+        r"\b(?:rented?|renting) (?:a |an |the )?(?:car|bike|camera|equipment|projector)\b", text, re.I
+    ):
+        return "rental"
     return next((topic for topic, pattern in DOMAINS.items() if re.search(pattern, text, re.I)), "")
 
 
